@@ -906,19 +906,42 @@ function alignGen(){
 }
 const MIN=90;let tidyFixed=null;
 function tidy(fixed){
+ if(!tidyCore(fixed)&&fixed&&fixed.length)tidyCore([]);
+ if(hasBend())solve(st.people.map(p=>p.id),[]);
+}
+function tidyCore(fixed){
  const F=new Set(fixed);
+ const anch=m=>{const seen=new Set(),q=m.map(p=>p.id);while(q.length){const id=q.pop();
+   for(const u of st.unions){if(u.a!==id&&u.b!==id)continue;for(const k of st.kids){if(k.u!==u.id||seen.has(k.p))continue;if(F.has(k.p))return true;seen.add(k.p);q.push(k.p)}}}return false};
+ const upPin=(id,d=0)=>{if(d>12)return false;const k=st.kids.find(k=>k.p===id);if(!k)return false;const u=st.unions.find(u=>u.id===k.u);if(!u)return false;return F.has(u.a)||F.has(u.b)||upPin(u.a,d+1)||upPin(u.b,d+1)};
+ const fp=p=>F.has(p.id)||upPin(p.id)||anch([p]);
  for(let it=0;it<20;it++){
-  const moved=new Set(),ps=[...st.people].sort((a,b)=>a.y-b.y),rows=[];
+  let stuck=false;const moved=new Set(),ps=[...st.people].sort((a,b)=>a.y-b.y),rows=[];
   ps.forEach(p=>{const r=rows.at(-1);if(r&&Math.abs(p.y-r[0].y)<60)r.push(p);else rows.push([p])});
-  rows.forEach(r=>{r.sort((a,b)=>a.x-b.x);
+  rows.forEach(r=>{
+   const ids=new Set(r.map(p=>p.id)),gid=new Map(r.map(p=>[p.id,p.id])),fd=x=>{while(gid.get(x)!==x)x=gid.get(x);return x};
+   st.unions.forEach(u=>{if(ids.has(u.a)&&ids.has(u.b))gid.set(fd(u.a),fd(u.b))});
+   const bm=new Map();r.forEach(p=>{const g=fd(p.id);if(!bm.has(g))bm.set(g,[]);bm.get(g).push(p)});
+   const bl=[...bm.values()].map(m=>({m,lo:Math.min(...m.map(p=>p.x)),hi:Math.max(...m.map(p=>p.x)),fx:m.some(fp)}));
+   bl.forEach(b=>b.c=(b.lo+b.hi)/2);bl.sort((a,b)=>a.c-b.c||a.lo-b.lo);
+   const sh=(b,d)=>{b.m.forEach(p=>{p.x+=d;moved.add(p.id)});b.lo+=d;b.hi+=d};
+   for(let i=1;i<bl.length;i++){const gap=bl[i].lo-bl[i-1].hi;if(gap>=MIN)continue;const d=MIN-gap;
+    if(bl[i].fx&&!bl[i-1].fx){for(let j=0;j<i;j++)sh(bl[j],-d)}
+    else if(!bl[i].fx){for(let j=i;j<bl.length;j++)sh(bl[j],d)}else stuck=true}
+   r.sort((a,b)=>a.x-b.x);
    for(let i=1;i<r.length;i++){const gap=r[i].x-r[i-1].x;if(gap>=MIN)continue;const d=MIN-gap;
-    if(F.has(r[i].id)&&!F.has(r[i-1].id)){for(let j=0;j<i;j++){r[j].x-=d;moved.add(r[j].id)}}
-    else if(!F.has(r[i].id)){for(let j=i;j<r.length;j++){r[j].x+=d;moved.add(r[j].id)}}}
+    const fi=fp(r[i]),fl=fp(r[i-1]);
+    if(fi&&!fl){for(let j=0;j<i;j++){r[j].x-=d;moved.add(r[j].id)}}
+    else if(!fi){for(let j=i;j<r.length;j++){r[j].x+=d;moved.add(r[j].id)}}else stuck=true}
   });
-  if(!moved.size)break;
+  if(!moved.size){if(stuck)return false;if(!hasBend())return true;solve(st.people.map(p=>p.id),[...F]);continue}
   solve([...F,...moved],[...F]);
  }
+ if(hasBend())solve(st.people.map(p=>p.id),[...F]);
+ return false;
 }
+function hasBend(){return st.unions.some(u=>{const a=P(u.a),b=P(u.b);if(!a||!b)return false;const ks=st.kids.filter(k=>k.u===u.id).map(k=>P(k.p)).filter(Boolean);if(!ks.length)return false;
+ return Math.abs((Math.min(...ks.map(o=>o.x))+Math.max(...ks.map(o=>o.x)))/2-(a.x+b.x)/2)>.5})}
 function inHouse(o,p){const sp=houseSamples(o);let c=false;for(let i=0,j=sp.length-1;i<sp.length;j=i++){const a=sp[i],b=sp[j];if((a[1]>p.y)!==(b[1]>p.y)&&p.x<(b[0]-a[0])*(p.y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
 function refreshFrames(only){
  st.houses=st.houses.filter(o=>{if(!o.auto||!o.members)return true;o.members=o.members.filter(id=>P(id));return o.members.length>0});
@@ -1128,7 +1151,7 @@ svg.addEventListener('pointermove',e=>{
   view={k,x:mx-(drag.m0.x-v.x)*k/v.k,y:my-(drag.m0.y-v.y)*k/v.k};render();return}
  if(mode==='poly'){if(poly.length){const pt=wpt(e);polyCur=[pt.x,pt.y];render()}return}
  if(!drag)return;const pt=wpt(e),d=drag;
- if(d.type==='move'){const dx=pt.x-d.s.x,dy=pt.y-d.s.y;if(!d.moved&&Math.hypot(dx,dy)*view.k>(e.pointerType==='mouse'?4:12))d.moved=true;if(d.moved){const sx=snap(dx),sy=snap(dy);d.items.forEach(i=>{if(i.pts){i.o.pts=i.pts.map(p=>[p[0]+sx,p[1]+sy])}else{i.o.x=snap(i.x+dx);if(!d.lk.has(i.o.id))i.o.y=snap(i.y+dy)}});d.rows.forEach(r=>{r.o.y=snap(r.y+dy)});st.people.forEach(p=>{if(!d.selP.has(p.id)&&d.ox.has(p.id))p.x=d.ox.get(p.id)});solve(d.selP);
+ if(d.type==='move'){const dx=pt.x-d.s.x,dy=pt.y-d.s.y;if(!d.moved&&Math.hypot(dx,dy)*view.k>(e.pointerType==='mouse'?4:12))d.moved=true;if(d.moved){const sx=snap(dx),sy=snap(dy);d.items.forEach(i=>{if(i.pts){i.o.pts=i.pts.map(p=>[p[0]+sx,p[1]+sy])}else{i.o.x=snap(i.x+dx);if(!d.lk.has(i.o.id))i.o.y=snap(i.y+dy)}});d.rows.forEach(r=>{r.o.y=snap(r.y+dy)});st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||Math.abs(a.y-b.y)>=60)return;const ia=d.selP.has(a.id),ib=d.selP.has(b.id);if(ia===ib)return;if(ia&&a.x>b.x-MIN)a.x=b.x-MIN;if(ib&&b.x<a.x+MIN)b.x=a.x+MIN});st.people.forEach(p=>{if(!d.selP.has(p.id)&&d.ox.has(p.id))p.x=d.ox.get(p.id)});solve(d.selP);
   if(d.selP.size){const mv=new Set(st.people.filter(p=>p.x!==d.ox.get(p.id)||d.selP.has(p.id)).map(p=>p.id));refreshFrames(mv)}}}
  else if(d.type==='vtx'){d.o.pts[d.i]=[snap(pt.x),snap(pt.y)];d.o.auto=false;d.o.manual=true;d.moved=true}
  else if(d.type==='free'){const l=d.pts[d.pts.length-1];if(Math.hypot(pt.x-l[0],pt.y-l[1])>6)d.pts.push([pt.x,pt.y])}
@@ -1451,9 +1474,10 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
  send.addEventListener('click',e=>{if(!ta.value.trim()){e.preventDefault();return}done.hidden=false;setTimeout(()=>{ta.value='';upd()},400)});
 }
 /* ---------- changelog ---------- */
-const VERSION='V5.3';
+const VERSION='V5.4';
 const getSeen=()=>{let s=null;try{s=localStorage.getItem('genogram-seen-version')}catch(e){}return({V1:'V5.1',V2:'V5.2'})[s]||s};
 const CHANGELOG=[
+ {v:'V5.4',d:'2026/12/08',items:[['修正','雙方都加了父母後再移動人物，兩對父母可能重疊或交錯的問題'],['調整','拖動人物時不會越過自己的配偶，維持男左女右'],['修正','兄弟姊妹結婚、或拖動孫輩之後，親子線偶爾出現折線的問題']]},
  {v:'V5.3',d:'2026/12/03',items:[['新增','身障男、身障女符號（右半塗黑），點人物也能勾選「身心障礙」'],['新增','右上角「新手教學」：用一頁一頁的圖文說明帶你認識所有操作'],['修正','同住框點兩下框線加點、點兩下白色圓點刪點沒有反應的問題（電腦與手機）']]},
  {v:'V5.2',d:'2026/11/30',items:[['新增','問題回饋：右上角「問題回饋」寫下問題或建議，按送出會打開回饋表單並自動填好內容，再按「提交」即可']]},
  {v:'V5.1',d:'2026/11/26',items:[['新增','所有文字都能調整字體大小：姓名、年齡、備註、外部系統、同住框文字、文字註記'],['新增','更新紀錄：每次更新後第一次打開會顯示，也可以按右上角「更新紀錄」隨時查看']]},
