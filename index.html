@@ -434,6 +434,13 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 310px;min-height:0}
 #modeHint .rt{display:inline-flex;align-items:center;gap:4px}#modeHint .rt.on{background:#06454a;color:#fff}#modeHint .rt.on svg *{stroke:#fff}#modeHint .rt.on svg path[fill="#1d1d1f"]{fill:#fff}
 #modeHint{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 20px);position:absolute;left:50%;top:58px;transform:translateX(-50%);background:var(--acc);color:#fff;padding:6px 14px;border-radius:20px;font-size:13px;z-index:3}
 #menu{position:absolute;z-index:5;background:#fff;color:#1d1d1f;border:1px solid #cfcdc6;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.14);padding:8px;width:max-content;max-width:250px}
+#tris{position:absolute;inset:0;pointer-events:none;z-index:6}
+#tris .delx{position:absolute;pointer-events:auto;width:20px;height:20px;min-height:0;padding:0;margin:-10px 0 0 -10px;border-radius:50%;border:none;background:#d0342c;color:#fff;font-size:15px;line-height:20px;font-weight:700;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+#tris .delx:hover{background:#a12a1f}
+#tris .tri{position:absolute;pointer-events:auto;width:22px;height:22px;min-height:0;padding:0;border:none;background:transparent;cursor:pointer;margin:-11px 0 0 -11px}
+#tris .tri::after{content:'';position:absolute;left:4px;top:5px;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid #0d7680;opacity:.75}
+#tris .tri:hover::after,#tris .tri.on::after{opacity:1;border-bottom-color:#0a5c63}
+#tris .tri[data-d=down]::after{transform:rotate(180deg)}#tris .tri[data-d=right]::after{transform:rotate(90deg)}#tris .tri[data-d=left]::after{transform:rotate(-90deg)}
 #menu .mh{font-size:12px;color:#6a6a6e;margin:0 2px 4px}
 #menu .grp{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
 #menu .grp:last-child{margin-bottom:0}
@@ -513,6 +520,7 @@ details li{margin:3px 0}
 #tut #tutPrev:disabled{opacity:.4}
 #tut .tclose{position:absolute;right:10px;top:8px;min-height:36px;width:36px;padding:0;font-size:22px;line-height:1;background:transparent;border:0;color:#777}
 #fbDone{font-size:14px;color:#0d7680;margin:10px 0 0}
+@media (pointer:coarse){#tris .delx{width:28px;height:28px;margin:-14px 0 0 -14px;line-height:28px;font-size:18px}#tris .tri{width:34px;height:34px;margin:-17px 0 0 -17px}#tris .tri::after{left:10px;top:11px}}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 button{touch-action:manipulation}
 @media(max-width:400px){header h1{font-size:15px}}
@@ -556,6 +564,7 @@ button{touch-action:manipulation}
   </div>
   <div id="modeHint" hidden></div>
   <svg id="svg" xmlns="http://www.w3.org/2000/svg"><g id="world"></g></svg>
+  <div id="tris" hidden><button class="tri" data-k="up" aria-label="加父母"></button><button class="tri" data-k="side" aria-label="結婚／同居"></button><button class="tri" data-k="sib" aria-label="加兄弟姊妹"></button><button class="tri" data-k="down" aria-label="加子女"></button><button class="delx" aria-label="刪除">×</button></div>
   <div id="menu" hidden></div>
  </div>
  <aside>
@@ -586,6 +595,7 @@ button{touch-action:manipulation}
   <h2>匯出</h2>
   <label>標題<input id="iTitle" placeholder="例：王小明家系圖"></label>
   <label>繪製日期<input id="iDate" type="date"></label>
+  <label class="chk"><input type="checkbox" id="iLegend" checked> 匯出時附上圖例</label>
   <div class="grid">
    <button class="primary" id="bPdf">匯出 PDF</button>
    <button class="primary" id="bJpg">匯出 JPG</button>
@@ -677,7 +687,13 @@ const lines=p=>(p.name?1:0)+noteLines(p).length;
 const nameH=p=>p.name?NS(p)+9:0;
 const bottom=p=>{const n=noteLines(p).length;return p.y+H+nameH(p)+n*(OS(p)+4)+(n&&!p.name?6:0)};
 const wlen=s=>[...String(s||'')].reduce((a,c)=>a+(c.charCodeAt(0)>255?1:.6),0);
-function uGeom(u){const a=P(u.a),b=P(u.b);if(!a||!b)return null;return{a,b,ly:Math.max(...[a,b].map(p=>p.y+H+nameH(p)))+12,mx:(a.x+b.x)/2}}
+const _lvStack=new Set();
+function nestDepth(u,a,b){const lo=Math.min(a.x,b.x),hi=Math.max(a.x,b.x);let d=0;
+ for(const w of st.unions){if(w===u)continue;const c=P(w.a),e=P(w.b);if(!c||!e||Math.abs(c.y-a.y)>=70||Math.abs(e.y-a.y)>=70)continue;
+  if(w.a===u.a||w.a===u.b||w.b===u.a||w.b===u.b)continue;
+  if(Math.min(c.x,e.x)>lo&&Math.max(c.x,e.x)<hi)d=Math.max(d,1+uLevel(w,c,e))}return d}
+function uLevel(u,a,b){if(_lvStack.has(u)||_lvStack.size>12)return 0;_lvStack.add(u);try{const i=st.unions.indexOf(u);let r=0;for(let j=0;j<i;j++){const w=st.unions[j];if(w.a===u.a||w.a===u.b||w.b===u.a||w.b===u.b){const c=P(w.a),e=P(w.b);if(c&&e&&Math.abs(c.y-a.y)<70&&Math.abs(e.y-a.y)<70)r=Math.max(r,1+uLevel(w,c,e))}}return Math.min(6,Math.max(r,nestDepth(u,a,b)))}finally{_lvStack.delete(u)}}
+function uGeom(u){const a=P(u.a),b=P(u.b);if(!a||!b)return null;return{a,b,ly:Math.max(...[a,b].map(p=>p.y+H+nameH(p)))+12+14*uLevel(u,a,b),mx:(a.x+b.x)/2}}
 
 /* ---------- drawing ---------- */
 function halfRight(sex,x,y,h){
@@ -686,14 +702,20 @@ function halfRight(sex,x,y,h){
  if(sex==='D')return `<polygon points="${x},${y-h-3} ${x+h+3},${y} ${x},${y+h+3}" fill="${INK}"/>`;
  return `<polygon points="${x},${y-h} ${x+h+3},${y+h} ${x},${y+h}" fill="${INK}"/>`;
 }
+function halfBottom(sex,x,y,h){
+ if(sex==='M')return `<rect x="${x-h}" y="${y}" width="${h*2}" height="${h}" fill="${INK}"/>`;
+ if(sex==='F')return `<path d="M${x-h} ${y}A${h} ${h} 0 0 0 ${x+h} ${y}Z" fill="${INK}"/>`;
+ if(sex==='D')return `<polygon points="${x-h-3},${y} ${x+h+3},${y} ${x},${y+h+3}" fill="${INK}"/>`;
+ return `<polygon points="${x-(h+3)/2},${y} ${x+(h+3)/2},${y} ${x+h+3},${y+h} ${x-h-3},${y+h}" fill="${INK}"/>`;
+}
 function personSVG(p,ex){
  const{x,y}=p,fill=p.client?'#c4c4c4':'#fff',a=`fill="${fill}" stroke="${INK}" stroke-width="1.6"`;
  let sh=p.sex==='D'?`<polygon points="${x},${y-H-3} ${x+H+3},${y} ${x},${y+H+3} ${x-H-3},${y}" ${a} stroke-linejoin="round"/>`:p.sex==='M'?`<rect x="${x-H}" y="${y-H}" width="${S}" height="${S}" ${a}/>`:p.sex==='F'?`<circle cx="${x}" cy="${y}" r="${H}" ${a}/>`:`<polygon points="${x},${y-H} ${x+H+3},${y+H} ${x-H-3},${y+H}" ${a} stroke-linejoin="round"/>`;
- if(p.disabled){const ol=sh.replace(`fill="${fill}"`,'fill="none"');sh+=halfRight(p.sex,x,y,H)+ol}
+ if(p.disabled||p.substance){const ol=sh.replace(`fill="${fill}"`,'fill="none"');sh+=(p.disabled?halfRight(p.sex,x,y,H):'')+(p.substance?halfBottom(p.sex,x,y,H):'')+ol}
  {let xd='';if(p.dead&&p.sex==='D')xd=`M${x} ${y-H-3}V${y+H+3}M${x-H-3} ${y}H${x+H+3}`;
   else if(p.dead){const r=p.sex==='F'?H*.707:p.sex==='U'?H*.5:H,cy=p.sex==='U'?y+6:y;xd=`M${x-r} ${cy-r}L${x+r} ${cy+r}M${x+r} ${cy-r}L${x-r} ${cy+r}`}
-  if(xd)sh+=(p.disabled?`<path d="${xd}" stroke="#fff" stroke-width="4.5"/>`:'')+`<path d="${xd}" stroke="${INK}" stroke-width="1.6"/>`}
- if(p.age!==''&&p.age!=null){const fs=wlen(p.age)>2.5?Math.round(AS(p)*.8):AS(p);sh+=`<text x="${x}" y="${(y+(p.sex==='U'?6:0)+fs*.36).toFixed(1)}" text-anchor="middle" font-size="${fs}" fill="${INK}" stroke="${p.disabled?'#fff':fill}" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(p.age)}</text>`}
+  if(xd)sh+=(p.disabled||p.substance?`<path d="${xd}" stroke="#fff" stroke-width="4.5"/>`:'')+`<path d="${xd}" stroke="${INK}" stroke-width="1.6"/>`}
+ if(p.age!==''&&p.age!=null){const fs=wlen(p.age)>2.5?Math.round(AS(p)*.8):AS(p);sh+=`<text x="${x}" y="${(y+(p.sex==='U'?6:0)+fs*.36).toFixed(1)}" text-anchor="middle" font-size="${fs}" fill="${INK}" stroke="${p.disabled||p.substance?'#fff':fill}" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(p.age)}</text>`}
  const halo='stroke="#fff" stroke-width="5" paint-order="stroke" stroke-linejoin="round"',nl=noteLines(p);
  if(p.name){const w=wlen(p.name)*NS(p)+6,top=y+H+4,bot=y+H+nameH(p);
   sh+=`<rect x="${x-w/2}" y="${top}" width="${w}" height="${bot-top}" fill="#fff"/>`}
@@ -709,18 +731,18 @@ function personSVG(p,ex){
 }
 function unionSVG(u,ex){
  const g=uGeom(u);if(!g)return'';const{a,b,ly,mx}=g;
- const d=`M${a.x} ${a.y+H}V${ly}H${b.x}V${b.y+H}`;
- let o=`<path d="${d}" fill="none" stroke="${INK}" stroke-width="1.6"${u.type==='cohabit'?' stroke-dasharray="6 4"':''}/>`;
+ const d=`M${a.x} ${a.y+H}V${ly}H${b.x}V${b.y+H}`,dash=(u.type==='cohabit'||u.type==='unk');
+ let o=dash?`<path d="M${a.x} ${a.y+H}V${ly}M${b.x} ${b.y+H}V${ly}M${a.x} ${ly}H${b.x}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-dasharray="6 4"/>`:`<path d="${d}" fill="none" stroke="${INK}" stroke-width="1.6"/>`;
  if(u.type==='separated')o+=`<path d="M${mx-5} ${ly+8}L${mx+5} ${ly-8}" stroke="${INK}" stroke-width="1.6"/>`;
  if(u.type==='divorced')o+=`<path d="M${mx-9} ${ly+8}L${mx+1} ${ly-8}M${mx-1} ${ly+8}L${mx+9} ${ly-8}" stroke="${INK}" stroke-width="1.6"/>`;
  const ks=st.kids.filter(k=>k.u===u.id).map(k=>({k,p:P(k.p)})).filter(o=>o.p);
  if(ks.length){
   let bar=Math.min(...ks.map(o=>o.p.y-H))-26;if(bar<ly+12)bar=ly+12;
   const groups={};ks.forEach(o=>{const key=o.k.tw||o.k.id;(groups[key]=groups[key]||[]).push(o.p)});
-  let x0=mx,x1=mx,kd='';
+  let x0=mx,x1=mx,kd='',kx='';
   Object.values(groups).forEach(m=>{const ax=m.reduce((s,p)=>s+p.x,0)/m.length;x0=Math.min(x0,ax);x1=Math.max(x1,ax);
-   m.forEach(p=>{kd+=m.length>1?`M${ax} ${bar}L${p.x} ${p.y-H}`:`M${ax} ${bar}L${p.x} ${p.y-H}`})});
-  o+=`<path d="M${mx} ${ly}V${bar}M${x0} ${bar}H${x1}${kd}" fill="none" stroke="${INK}" stroke-width="1.6"/>`;
+   m.forEach(p=>{const kk=(ks.find(q=>q.p===p)||{}).k.kind,seg=`M${ax} ${bar}L${p.x} ${p.y-H}`;if(kk==='adopt'||kk==='foster')kx+=`<path d="${seg}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-dasharray="${kk==='adopt'?'7 4':'2 3.5'}"/>`;else kd+=seg})});
+  o+=`<path d="M${mx} ${ly}V${bar}M${x0} ${bar}H${x1}${kd}" fill="none" stroke="${INK}" stroke-width="1.6"/>`+kx;
  }
  if(ex)return o;
  const s=sel.has(u.id);
@@ -920,7 +942,18 @@ function tidyCore(fixed){
   ps.forEach(p=>{const r=rows.at(-1);if(r&&Math.abs(p.y-r[0].y)<60)r.push(p);else rows.push([p])});
   rows.forEach(r=>{
    const ids=new Set(r.map(p=>p.id)),gid=new Map(r.map(p=>[p.id,p.id])),fd=x=>{while(gid.get(x)!==x)x=gid.get(x);return x};
+   st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||!ids.has(a.id)||!ids.has(b.id)||a.x<b.x)return;
+    if(fp(a)&&!fp(b)){b.x=a.x+MIN;moved.add(b.id)}else{a.x=b.x-MIN;moved.add(a.id)}});
+   {const rid=new Set(r.map(p=>p.id)),grs=[];
+    st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b)return;const m=st.kids.filter(k=>k.u===u.id&&rid.has(k.p)).map(k=>P(k.p));if(m.length)grs.push({mid:(a.x+b.x)/2,m})});
+    grs.sort((a,b)=>a.mid-b.mid);
+    const mar=o=>spousesOf(o.id).some(w=>rid.has(w));
+    for(let i=0;i<grs.length;i++)for(let j=i+1;j<grs.length;j++){const A=grs[i].m,B=grs[j].m;
+     const aMax=Math.max(...A.map(o=>o.x)),bMin=Math.min(...B.map(o=>o.x));if(aMax<bMin)continue;
+     B.forEach(o=>{if(!mar(o)&&o.x<aMax){o.x=aMax+MIN/2;moved.add(o.id)}});
+     A.forEach(o=>{if(!mar(o)&&o.x>bMin){o.x=bMin-MIN/2;moved.add(o.id)}})}}
    st.unions.forEach(u=>{if(ids.has(u.a)&&ids.has(u.b))gid.set(fd(u.a),fd(u.b))});
+   st.unions.forEach(u=>{if(!ids.has(u.a)||!ids.has(u.b))return;const lo=Math.min(P(u.a).x,P(u.b).x),hi=Math.max(P(u.a).x,P(u.b).x);r.forEach(o=>{if(o.x>lo&&o.x<hi&&fd(o.id)!==fd(u.a)&&!st.unions.some(w=>{const z=w.a===o.id?w.b:w.b===o.id?w.a:null;return z&&ids.has(z)&&!(P(z).x>lo&&P(z).x<hi)}))gid.set(fd(o.id),fd(u.a))})});
    const bm=new Map();r.forEach(p=>{const g=fd(p.id);if(!bm.has(g))bm.set(g,[]);bm.get(g).push(p)});
    const bl=[...bm.values()].map(m=>({m,lo:Math.min(...m.map(p=>p.x)),hi:Math.max(...m.map(p=>p.x)),fx:m.some(fp)}));
    bl.forEach(b=>b.c=(b.lo+b.hi)/2);bl.sort((a,b)=>a.c-b.c||a.lo-b.lo);
@@ -950,23 +983,47 @@ function refreshFrames(only){
 function commit(){alignGen();tidy(tidyFixed||[]);tidyFixed=null;refreshFrames();hist=hist.slice(0,hi+1);hist.push(JSON.stringify(st));if(hist.length>150)hist.shift();hi=hist.length-1;try{localStorage.setItem(KEY,hist[hi])}catch(e){}}
 function restore(){st=JSON.parse(hist[hi]);sel.clear();hover=null;syncMeta();render();renderProps();try{localStorage.setItem(KEY,hist[hi])}catch(e){}}
 const undo=()=>{if(hi>0){hi--;restore()}},redo=()=>{if(hi<hist.length-1){hi++;restore()}};
-function syncMeta(){$('#iTitle').value=st.title||'';$('#iDate').value=st.date||''}
+function syncMeta(){$('#iTitle').value=st.title||'';$('#iDate').value=st.date||'';$('#iLegend').checked=!st.noLegend}
 
 /* ---------- actions ---------- */
 const occupied=(x,y,skip)=>st.people.some(o=>o!==skip&&Math.abs(o.x-x)<70&&Math.abs(o.y-y)<70);
 function free(x,y,dx){let i=0;while(occupied(x,y)&&i<30){x+=dx;i++}return x}
 function mk(sex,x,y){const p={id:nid('p'),sex,x:snap(x),y:snap(y),age:'',name:'',dead:false,client:false,note:''};st.people.push(p);return p}
 const parentK=p=>st.kids.find(k=>k.p===p.id);
-function addPartner(p,type){
- const sex=p.sex==='M'?'F':'M',x=sex==='F'?p.x+140:p.x-140;
- const q=mk(sex,x,p.y);const u=sex==='F'?{a:p.id,b:q.id}:{a:q.id,b:p.id};
- st.unions.push({id:nid('u'),...u,type});pushRow(new Set([p.id,q.id]),p.y);sel=new Set([q.id]);
+function outOfCouple(p){
+ if(spousesOf(p.id).some(w=>{const q=P(w);return q&&Math.abs(q.y-p.y)<70}))return;
+ const k=parentK(p);if(!k)return;const sibs=new Set(st.kids.filter(o=>o.u===k.u).map(o=>o.p));
+ for(const u of st.unions){const a=P(u.a),b=P(u.b);if(!a||!b||Math.abs(a.y-p.y)>=70||Math.abs(b.y-p.y)>=70)continue;
+  if((p.x-a.x)*(p.x-b.x)>=0)continue;
+  const sb=sibs.has(a.id)?a:sibs.has(b.id)?b:null;if(!sb)continue;const z=sb===a?b:a,dir=z.x<sb.x?1:-1;
+  const ex=new Set([p.id,...descend([sb.id])]);
+  const far=st.people.filter(o=>!ex.has(o.id)&&Math.abs(o.y-p.y)<70&&(o.x-sb.x)*dir>0).map(o=>o.id);
+  shiftIds(descend(far),dir*240);
+  const needL=p.sex!=='M';p.x=sb.x+dir*((needL===(dir>0))?240:100);solve([...sibs],[]);return}
+}
+function addKidAuto(p,sex,kind){let u=st.unions.filter(w=>w.a===p.id||w.b===p.id).at(-1);if(!u){addPartner(p,'married');u=st.unions.at(-1)}addKids(u,[sex]);if(kind){const k=st.kids.at(-1);if(k&&k.u===u.id)k.kind=kind}}
+function addLoneKid(p,sex){
+ const right=p.sex==='M',q=mk('U',right?p.x+140:p.x-140,p.y),u={id:nid('u'),a:right?p.id:q.id,b:right?q.id:p.id,type:'cohabit'};
+ st.unions.push(u);pushRow(new Set([p.id,q.id]),p.y,p);addKids(u,[sex]);
+}
+function addPartner(p,type,psex){
+ const sex=psex||(p.sex==='M'?'F':'M'),dir=p.sex==='F'?-1:p.sex==='M'?1:(sex==='F'?1:-1);
+ const ex=spousesOf(p.id).map(P).filter(o=>o&&Math.abs(o.y-p.y)<70&&(o.x-p.x)*dir>0).map(o=>o.x);
+ const x=(ex.length?(dir>0?Math.max(...ex):Math.min(...ex)):p.x)+dir*140;
+ const q=mk(sex,x,p.y);const u=dir>0?{a:p.id,b:q.id}:{a:q.id,b:p.id};
+ st.unions.push({id:nid('u'),...u,type});pushRow(new Set([p.id,q.id]),p.y,p);sel=new Set([q.id]);
 }
 function addParents(p){
  const u=st.unions.find(o=>o.a===p.id||o.b===p.id),q=u&&P(u.a===p.id?u.b:u.a),y=p.y-GAP;
  const fits=c=>!st.people.some(o=>o!==p&&((Math.abs(o.y-y)<70&&o.x>c-170&&o.x<c+170)||(Math.abs(o.y-p.y)<70&&Math.abs(o.x-c)<80)));
  let c=p.x;
- if(q&&q.x!==p.x){const dir=p.x>q.x?1:-1;for(let i=0;i<80&&!fits(c);i++)c+=dir*20}
+ if(q&&q.x!==p.x&&!parentK(p)){const qk=parentK(q);if(qk){const dir=p.x>q.x?1:-1;
+  const sib=st.kids.filter(k=>k.u===qk.u).map(k=>P(k.p)).filter(o=>o&&o!==q&&Math.abs(o.y-p.y)<70&&(o.x-p.x)*dir>0).sort((m,n)=>(m.x-n.x)*dir);
+  let last=null;for(const o of sib){if(spousesOf(o.id).some(w=>{const z=P(w);return z&&Math.abs(z.y-p.y)<70}))break;last=o}
+  const ext=last?last.x+dir*MIN:c;if(dir<0?ext<c:ext>c)c=ext}}
+ if(q&&q.x!==p.x){const dir=p.x>q.x?1:-1;const wall=st.people.filter(o=>o!==p&&o!==q&&Math.abs(o.y-p.y)<70&&(o.x-c)*dir>0&&spousesOf(o.id).some(w=>{const z=P(w);return z&&z!==p&&Math.abs(z.y-p.y)<70})).map(o=>o.x);
+  const lim=wall.length?(dir<0?Math.max(...wall)+MIN:Math.min(...wall)-MIN):null;
+  for(let i=0;i<80&&!fits(c);i++){const n=c+dir*20;if(lim!==null&&(dir<0?n<lim:n>lim))break;c=n}}
  else for(let i=0;i<80;i++){if(fits(p.x-i*20)){c=p.x-i*20;break}if(fits(p.x+i*20)){c=p.x+i*20;break}}
  if(c!==p.x){toast('為了不重疊，已把這個人往'+(c<p.x?'左':'右')+'移，父母放在正上方');p.x=c}
  const f=mk('M',c-80,y),m=mk('F',c+80,y),nu={id:nid('u'),a:f.id,b:m.id,type:'married'};
@@ -980,6 +1037,7 @@ function descend(ids){
  return out;
 }
 function shiftIds(ids,dx,done){if(!dx)return;ids.forEach(id=>{if(done&&done.has(id))return;const o=P(id);if(o)o.x+=dx;if(done)done.add(id)})}
+function coupleBlock(a,b){const out=new Set([a,b]),q=[a,b];while(q.length){const o=q.pop();spousesOf(o.id).map(P).forEach(z=>{if(z&&!out.has(z)&&Math.abs(z.y-a.y)<70){out.add(z);q.push(z)}})}return[...out]}
 function solve(fixed,hard){
  const locked=new Set(fixed),HD=new Set(hard||fixed);
  for(let it=0;it<80;it++){let ch=false;
@@ -1006,7 +1064,7 @@ function followKids(ids){
 function relayout(uid,anchorId){
  const ks=st.kids.filter(k=>k.u===uid).map(k=>P(k.p)).filter(Boolean);if(!ks.length)return;
  const kidSet=new Set(ks.map(p=>p.id));
- const units=ks.map(p=>{const sp=spousesOf(p.id).map(P).filter(o=>o&&!kidSet.has(o.id)&&Math.abs(o.y-p.y)<70),xs=[p.x,...sp.map(o=>o.x)];
+ const units=ks.map(p=>{const sp=spousesOf(p.id).map(P).filter(o=>o&&!kidSet.has(o.id)&&Math.abs(o.y-p.y)<70&&!ks.some(k=>k!==p&&(k.x-o.x)*(k.x-p.x)<0)),xs=[p.x,...sp.map(o=>o.x)];
   return{p,l:Math.min(...xs),r:Math.max(...xs),married:sp.length>0}}).sort((a,b)=>a.p.x-b.p.x);
  let cur=0;const t=units.map((u,i)=>{if(i)cur+=100;const l=cur;cur+=u.r-u.l;return l});
  const anchor=units.find(u=>u.p.id===anchorId&&u.married)||units.find(u=>u.married);
@@ -1015,14 +1073,22 @@ function relayout(uid,anchorId){
  const grp=new Set();units.forEach(u=>descend([u.p.id]).forEach(id=>grp.add(id)));
  pushRow(grp,units[0].p.y);
 }
-function pushRow(grp,rowY){
+function pushRow(grp,rowY,fresh){
  const rowG=st.people.filter(o=>grp.has(o.id)&&Math.abs(o.y-rowY)<70),L=Math.min(...rowG.map(o=>o.x)),R=Math.max(...rowG.map(o=>o.x)),C=(L+R)/2;
- const others=st.people.filter(o=>!grp.has(o.id)&&Math.abs(o.y-rowY)<70),left=others.filter(o=>o.x<C),right=others.filter(o=>o.x>=C);
+ const others=st.people.filter(o=>!grp.has(o.id)&&Math.abs(o.y-rowY)<70);
+ const side=o=>{if(rowG.some(g=>spousesOf(g.id).includes(o.id)))return 0;for(const g of rowG)for(const z of spousesOf(g.id).map(P)){if(!z||Math.abs(z.y-rowY)>=70)continue;if((o.x-g.x)*(o.x-z.x)<0)if(fresh&&!spousesOf(o.id).some(w=>{const q=P(w);return q&&Math.abs(q.y-rowY)<70}))return o.x<fresh.x?-1:1;return grp.has(z.id)?(spousesOf(o.id).some(w=>{const q=P(w);return q&&Math.abs(q.y-rowY)<70})?(o.x<C?-1:1):0):z.x<C?-1:1}return o.x<C?-1:1};
+ const left=others.filter(o=>side(o)<0),right=others.filter(o=>side(o)>0);
  const pushSet=list=>{const s=descend(list.map(o=>o.id));grp.forEach(id=>s.delete(id));return s};
  if(left.length){const d=(L-100)-Math.max(...left.map(o=>o.x));if(d<0)shiftIds(pushSet(left),d)}
  if(right.length){const d=(R+100)-Math.min(...right.map(o=>o.x));if(d>0)shiftIds(pushSet(right),d)}
 }
+function addSibAt(p,sex,dir){
+ if(!parentK(p))addParents(p);
+ const k=parentK(p);if(!k)return;
+ const q2=mk(sex,p.x,p.y);q2.x=p.x+dir*0.5;st.kids.push({id:nid('c'),u:k.u,p:q2.id,tw:null});relayout(k.u,p.id);sel=new Set([q2.id]);
+}
 function addSib(p,sex){
+ if(!parentK(p))addParents(p);
  const k=parentK(p);if(!k)return;const ps=st.kids.filter(o=>o.u===k.u).map(o=>P(o.p)).filter(Boolean);
  const q=spousesOf(p.id).map(P).find(Boolean),dir=q&&q.x>p.x?-1:1;
  const edge=dir>0?Math.max(...ps.map(o=>o.x)):Math.min(...ps.map(o=>o.x));
@@ -1049,9 +1115,9 @@ function delItems(ids){
 }
 function act(id,a){
  const o=get(id);if(!o)return;
- if(a==='marry')addPartner(o,'married');else if(a==='cohabit')addPartner(o,'cohabit');
- else if(a==='parents')addParents(o);else if(a==='sibM')addSib(o,'M');else if(a==='sibF')addSib(o,'F');
- else if(a==='kM'||a==='kF'||a==='kU')addKids(o,[a[1]]);
+ if(a==='marry')addPartner(o,'married');else if(a==='cohabit')addPartner(o,'cohabit');else if(/^(marry|coh)[MF]$/.test(a))addPartner(o,a.startsWith('marry')?'married':'cohabit',a.at(-1));
+ else if(a==='loneM'||a==='loneF')addLoneKid(o,a[4]);else if(a==='kidM'||a==='kidF')addKidAuto(o,a[3]);else if(/^(ad|fo)[MF]$/.test(a))addKidAuto(o,a[2],a.startsWith('ad')?'adopt':'foster');else if(a==='parents')addParents(o);else if(a==='sibM')addSib(o,'M');else if(a==='sibF')addSib(o,'F');else if(/^sib[OY][MF]$/.test(a))addSibAt(o,a[4],a[3]==='O'?-1:1);
+ else if(a==='kM'||a==='kF'||a==='kU')addKids(o,[a[1]]);else if(/^u[af][MF]$/.test(a)){addKids(o,[a[2]]);const k=st.kids.at(-1);if(k&&k.u===o.id)k.kind=a[1]==='a'?'adopt':'foster'}
  else if(a==='tw2')addKids(o,['M','M']);else if(a==='tw3')addKids(o,['M','M','M']);
  else if(a.startsWith('ty:'))o.type=a.slice(3);
  else if(a.startsWith('rt:'))o.type=a.slice(3);
@@ -1064,17 +1130,28 @@ function act(id,a){
 
 /* ---------- hover menu ---------- */
 function showMenu(){
- const id=hover,o=get(id);
- if(!o||drag||mode!=='select'){menu.hidden=true;return}
+ const id=hover,o=get(id);tris.hidden=true;
+ if(!o||drag||mode!=='select'){menu.hidden=true;triK=null;return}
+ if(triK&&triK.id!==id)triK=null;
  let h='',ax,ay,ctr=false,left=null;const B=(a,t,c='')=>`<button data-act="${a}"${c?` class="${c}"`:''}>${t}</button>`;
- if(id[0]==='p'&&o.sex==='D'){h=`<div class="mh">${esc(o.name||'寵物')}</div><div class="grp">${B('del','刪除','danger')}</div>`;ax=o.x+H+10;ay=o.y-H;left=o.x-H-10}
+ if(id[0]==='p'&&o.sex==='D'){tris.querySelectorAll('.tri').forEach(b=>b.hidden=true);placeX(o);tris.hidden=false;menu.hidden=true;return}
  else if(id[0]==='p'){
   h=`<div class="mh">${esc(o.name||SEX[o.sex])}</div><div class="grp">${B('marry','結婚')}${B('cohabit','同居')}</div><div class="grp">`+
-   (parentK(o)?B('sibM','加兄弟')+B('sibF','加姊妹'):B('parents','加父母'))+`</div><div class="grp">${B('del','刪除','danger')}</div>`;
-  ax=o.x+H+10;ay=o.y-H;left=o.x-H-10;
+   (parentK(o)?B('sibM','加兄弟')+B('sibF','加姊妹'):B('parents','加父母'))+`</div>`+((o.sex==='M'||o.sex==='F')?`<div class="grp">${B('loneM','生男（'+(o.sex==='M'?'母':'父')+'不詳）')}${B('loneF','生女（'+(o.sex==='M'?'母':'父')+'不詳）')}</div>`:'')+`<div class="grp">${B('del','刪除','danger')}</div>`;
+  ax=o.x+H+26;ay=o.y-H;left=o.x-H-26;
+  if(o.sex==='M'||o.sex==='F'||o.sex==='U'){const rt=o.sex!=='F',k=view.k,cx=view.x+o.x*k,cy=view.y+o.y*k,hk=H*k,pos={up:[cx,cy-hk-14],side:[cx+(rt?1:-1)*(hk+14),cy],sib:[cx-(rt?1:-1)*(hk+14),cy],down:[cx,cy+(H+nameH(o))*k+14]};
+   placeX(o);
+   tris.querySelectorAll('.tri').forEach(b=>{const kk=b.dataset.k,[px,py]=pos[kk];b.style.left=px+'px';b.style.top=py+'px';b.dataset.d=kk==='side'?(rt?'right':'left'):kk==='sib'?(rt?'left':'right'):kk;b.hidden=kk==='up'&&!!parentK(o);b.classList.toggle('on',!!(triK&&triK.k===kk))});tris.hidden=false;
+   if(triK){const k=triK.k,nu=o.sex==='M'?'母':o.sex==='F'?'父':'';
+    if(k==='up'){h=`<div class="mh">加父母</div><div class="grp">${B('parents','加父母')}</div>`;ax=o.x;ay=o.y-H-26;ctr=true;left=null}
+    else if(k==='side'||k==='sib'){const right=(k==='side')===rt,sb=right?`<div class="mh">兄弟姊妹</div><div class="grp">${B('sibYM','加弟弟')}${B('sibYF','加妹妹')}</div>`:`<div class="mh">兄弟姊妹</div><div class="grp">${B('sibOM','加哥哥')}${B('sibOF','加姊姊')}</div>`;
+     const os=o.sex==='F'?'M':'F',ss=o.sex==='F'?'F':'M',L=x=>x==='M'?'男':'女';h=(k==='side'?`<div class="mh">另一半</div><div class="grp">${B('marry'+os,'結婚（'+L(os)+'）')}${B('marry'+ss,'結婚（'+L(ss)+'）')}</div><div class="grp">${B('coh'+os,'同居（'+L(os)+'）')}${B('coh'+ss,'同居（'+L(ss)+'）')}</div>`:'')+sb;ax=right?o.x+H+26:o.x-H-26;left=null;ay=o.y-H}
+    else{h=`<div class="mh">加子女</div><div class="grp">${B('kidM','生男')}${B('kidF','生女')}</div>`+(nu?`<div class="grp">${B('loneM','生男（'+nu+'不詳）')}${B('loneF','生女（'+nu+'不詳）')}</div>`:'');ax=o.x;ay=o.y+H+nameH(o)+24;ctr=true;left=null}
+    if((k==='side')!==rt&&(k==='side'||k==='sib'))triLeft=true}
+   else{menu.hidden=true;return}}
  }else if(id[0]==='u'){
   const g=uGeom(o);if(!g){menu.hidden=true;return}
-  h=`<div class="mh">生孩子</div><div class="grp">${B('kM','男')}${B('kF','女')}${B('kU','懷孕／不明')}</div><div class="grp">${B('tw2','雙胞胎')}${B('tw3','三胞胎')}</div><div class="mh">關係</div><div class="grp">`+
+  h=`<div class="mh">加子女</div><div class="grp">${B('kM','男')}${B('kF','女')}${B('kU','懷孕／不明')}</div><div class="grp">${B('tw2','雙胞胎')}${B('tw3','三胞胎')}</div><div class="mh">關係</div><div class="grp">`+
    Object.keys(TYPES).map(k=>B('ty:'+k,k==='married'?'結婚':TYPES[k],o.type===k?'on':'')).join('')+`</div><div class="grp">${B('del','刪除關係','danger')}</div>`;
   ax=g.mx;ay=g.ly+10;ctr=true;
  }else if(id[0]==='r'){const g=relGeom(o);if(!g){menu.hidden=true;return}
@@ -1088,11 +1165,30 @@ function showMenu(){
  if(menu.hidden||menu.dataset.id!==id)menuArmed=false;menu.innerHTML=h;menu.dataset.id=id;menu.hidden=false;
  menu.querySelectorAll('button.on').forEach(b=>{b.style.background='#0d7680';b.style.color='#fff'});
  const mw=menu.offsetWidth,mh=menu.offsetHeight,sw=stage.clientWidth,sh=stage.clientHeight;
- let l=view.x+ax*view.k,t=view.y+ay*view.k;if(ctr)l-=mw/2;
+ let l=view.x+ax*view.k,t=view.y+ay*view.k;if(ctr)l-=mw/2;if(triLeft){l-=mw;triLeft=false}
+ if(triK&&id[0]==='p'){const k=view.k,cx=view.x+o.x*k,cy=view.y+o.y*k,hk=H*k,dn=(H+nameH(o))*k;
+  const right=(triK.k==='side')===(o.sex!=='F'),g=Math.max(hk,8)+34,
+   up=[cx-mw/2,cy-g-mh],down=[cx-mw/2,cy+dn+34],R=[cx+g,cy-mh/2],Lf=[cx-g-mw,cy-mh/2],
+   cands=triK.k==='up'?[up,R,Lf,down]:triK.k==='down'?[down,R,Lf,up]:right?[R,down,up,Lf]:[Lf,down,up,R];
+  const sr=stage.getBoundingClientRect(),obs=[...tris.querySelectorAll('button:not([hidden])')].map(b=>{const r=b.getBoundingClientRect();return[r.left-sr.left,r.top-sr.top,r.right-sr.left,r.bottom-sr.top]});
+  const fits=([x,y])=>x>=6&&y>=52&&x+mw<=sw-6&&y+mh<=sh-6&&!obs.some(([a,b,c,d])=>x<c+2&&x+mw>a-2&&y<d+2&&y+mh>b-2);
+  const ok=cands.find(fits);
+  if(ok)[l,t]=ok;
+  else if(!panGuard&&(()=>{for(const [x,y] of cands){const dx=x<6?6-x:x+mw>sw-6?sw-6-(x+mw):0,dy=y<52?52-y:y+mh>sh-6?sh-6-(y+mh):0;
+    if(cx+dx<24||cx+dx>sw-24||cy+dy<70||cy+dy>sh-24)continue;
+    if(obs.some(([a,b,c,d])=>x<c+2&&x+mw>a-2&&y<d+2&&y+mh>b-2))continue;
+    view.x+=dx;view.y+=dy;panGuard=true;try{render()}finally{panGuard=false}return true}return false})())return;
+  else{l=Math.max(6,(sw-mw)/2);t=cy>sh/2?52:sh-mh-6;
+   tris.querySelectorAll('button').forEach(b=>{if(b.dataset.k===triK.k)return;const r=b.getBoundingClientRect(),a=r.left-sr.left,bt=r.top-sr.top;if(a<l+mw+2&&a+r.width>l-2&&bt<t+mh+2&&bt+r.height>t-2)b.hidden=true})}
+  left=null}
  if(left!=null&&l+mw>sw-6)l=view.x+left*view.k-mw;
  menu.style.left=Math.max(6,Math.min(sw-mw-6,l))+'px';menu.style.top=Math.max(52,Math.min(sh-mh-6,t))+'px';
 }
-let menuArmed=false;
+let menuArmed=false,triK=null,triLeft=false,panGuard=false;const tris=$('#tris');
+const placeX=o=>{const b=tris.querySelector('.delx');b.hidden=false;const k=view.k,d=Math.max(H*k,8)+20;b.style.left=(view.x+o.x*k+d)+'px';b.style.top=(view.y+o.y*k-d)+'px'};
+tris.querySelector('.delx').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();const id=hover;if(id&&get(id)){triK=null;act(id,'del')}});
+tris.addEventListener('pointerenter',e=>{const b=e.target.closest&&e.target.closest('.tri');if(b&&e.pointerType==='mouse'){triK={id:hover,k:b.dataset.k};menuArmed=false;showMenu()}},true);
+tris.addEventListener('pointerdown',e=>{const b=e.target.closest('.tri');if(!b)return;e.preventDefault();e.stopPropagation();triK={id:hover,k:b.dataset.k};menuArmed=false;showMenu()});
 menu.addEventListener('pointerdown',()=>{menuArmed=true});
 menu.addEventListener('click',e=>{if(!menuArmed)return;const b=e.target.closest('button[data-act]');if(b)act(menu.dataset.id,b.dataset.act)});
 
@@ -1119,7 +1215,7 @@ svg.addEventListener('pointerdown',e=>{
  if(mode==='poly'){if(e.button>0)return;const pt=wpt(e);
   if(poly.length>=3&&Math.hypot(pt.x-poly[0][0],pt.y-poly[0][1])*view.k<16){finishPoly();return}
   poly.push([Math.round(pt.x),Math.round(pt.y)]);render();return}
- if(e.button>0)return;
+ if(e.button>0)return;triK=null;
  {const ht=e.target.closest&&e.target.closest('[data-id^="h"]'),now=Date.now(),tol=e.pointerType==='mouse'?6:24;
   if(ht&&lastClk&&lastClk.id===ht.dataset.id+'|'+(ht.dataset.vi??'')&&now-lastClk.t<450&&Math.hypot(e.clientX-lastClk.x,e.clientY-lastClk.y)<tol){lastClk=null;dblDone=now;dblHandler(e.target,e);return}
   lastClk=ht?{id:ht.dataset.id+'|'+(ht.dataset.vi??''),t:now,x:e.clientX,y:e.clientY}:null}
@@ -1151,7 +1247,7 @@ svg.addEventListener('pointermove',e=>{
   view={k,x:mx-(drag.m0.x-v.x)*k/v.k,y:my-(drag.m0.y-v.y)*k/v.k};render();return}
  if(mode==='poly'){if(poly.length){const pt=wpt(e);polyCur=[pt.x,pt.y];render()}return}
  if(!drag)return;const pt=wpt(e),d=drag;
- if(d.type==='move'){const dx=pt.x-d.s.x,dy=pt.y-d.s.y;if(!d.moved&&Math.hypot(dx,dy)*view.k>(e.pointerType==='mouse'?4:12))d.moved=true;if(d.moved){const sx=snap(dx),sy=snap(dy);d.items.forEach(i=>{if(i.pts){i.o.pts=i.pts.map(p=>[p[0]+sx,p[1]+sy])}else{i.o.x=snap(i.x+dx);if(!d.lk.has(i.o.id))i.o.y=snap(i.y+dy)}});d.rows.forEach(r=>{r.o.y=snap(r.y+dy)});st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||Math.abs(a.y-b.y)>=60)return;const ia=d.selP.has(a.id),ib=d.selP.has(b.id);if(ia===ib)return;if(ia&&a.x>b.x-MIN)a.x=b.x-MIN;if(ib&&b.x<a.x+MIN)b.x=a.x+MIN});st.people.forEach(p=>{if(!d.selP.has(p.id)&&d.ox.has(p.id))p.x=d.ox.get(p.id)});solve(d.selP);
+ if(d.type==='move'){const dx=pt.x-d.s.x,dy=pt.y-d.s.y;if(!d.moved&&Math.hypot(dx,dy)*view.k>(e.pointerType==='mouse'?4:12))d.moved=true;if(d.moved){const sx=snap(dx),sy=snap(dy);d.items.forEach(i=>{if(i.pts){i.o.pts=i.pts.map(p=>[p[0]+sx,p[1]+sy])}else{i.o.x=snap(i.x+dx);if(!d.lk.has(i.o.id))i.o.y=snap(i.y+dy)}});d.rows.forEach(r=>{r.o.y=snap(r.y+dy)});st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||Math.abs(a.y-b.y)>=60)return;const ia=d.selP.has(a.id),ib=d.selP.has(b.id);if(ia===ib)return;if(ia&&a.x>b.x-MIN)a.x=b.x-MIN;if(ib&&b.x<a.x+MIN)b.x=a.x+MIN});st.people.forEach(p=>{if(!d.selP.has(p.id)&&d.ox.has(p.id))p.x=d.ox.get(p.id)});solve(d.selP);st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||Math.abs(a.y-b.y)>=60||a.x<b.x)return;if(!d.selP.has(b.id))b.x=a.x+MIN;else if(!d.selP.has(a.id))a.x=b.x-MIN});
   if(d.selP.size){const mv=new Set(st.people.filter(p=>p.x!==d.ox.get(p.id)||d.selP.has(p.id)).map(p=>p.id));refreshFrames(mv)}}}
  else if(d.type==='vtx'){d.o.pts[d.i]=[snap(pt.x),snap(pt.y)];d.o.auto=false;d.o.manual=true;d.moved=true}
  else if(d.type==='free'){const l=d.pts[d.pts.length-1];if(Math.hypot(pt.x-l[0],pt.y-l[1])>6)d.pts.push([pt.x,pt.y])}
@@ -1330,7 +1426,7 @@ $('#bUndo').onclick=undo;$('#bRedo').onclick=redo;$('#bFit').onclick=fit;
 $('#bIn').onclick=()=>zoomAt(stage.clientWidth/2,stage.clientHeight/2,1.2);$('#bOut').onclick=()=>zoomAt(stage.clientWidth/2,stage.clientHeight/2,1/1.2);
 $('#bClear').onclick=()=>{st={...blank(),title:'',date:st.date||today()};sel.clear();hover=null;commit();syncMeta();render();renderProps();fit();toast('已清空，按「復原」可以救回')};
 $('#iTitle').addEventListener('input',e=>{st.title=e.target.value});$('#iDate').addEventListener('input',e=>{st.date=e.target.value});
-$('#iTitle').addEventListener('change',commit);$('#iDate').addEventListener('change',commit);
+$('#iTitle').addEventListener('change',commit);$('#iLegend').addEventListener('change',e=>{st.noLegend=!e.target.checked;commit()});$('#iDate').addEventListener('change',commit);
 
 /* ---------- properties ---------- */
 function renderProps(){
@@ -1345,6 +1441,8 @@ function renderProps(){
   <label class="chk"><input type="checkbox" data-f="client">個案（灰底）</label>
   <label class="chk"><input type="checkbox" data-f="dead">已歿（打叉）</label>
   <label class="chk"><input type="checkbox" data-f="disabled">身心障礙（右半塗黑）</label>
+  <label class="chk"><input type="checkbox" data-f="substance">藥酒癮（下半塗黑）</label>
+  ${parentK(o)?`<label>和父母的關係<select data-kk><option value="">親生</option><option value="adopt">收養（虛線）</option><option value="foster">寄養（點線）</option></select></label>`:''}
   <label>備註（顯示在名字下方，可按 Enter 換行；太長會自動換行）<textarea data-f="note" rows="2" placeholder="如：主要照顧者、身障、在外地工作"></textarea></label>
   ${swatch('noteColor','備註文字顏色')}
   <div class="row3">${sizeSel('nameSize','姓名字級',13)}${sizeSel('ageSize','年齡字級',14)}${sizeSel('noteSize','備註字級',11)}</div>
@@ -1352,14 +1450,15 @@ function renderProps(){
  else if(id[0]==='s')props.innerHTML=`<label>外部系統名稱（可按 Enter 換行）<textarea data-f="text" rows="2" placeholder="如：教會、學校、醫院、社福團體"></textarea></label>${sizeSel('size','文字字級',14)}<p class="hint">可以用「關係線」把家人或同住框連到這個外部系統。</p><button data-pa="del" class="danger">刪除外部系統</button>`;
  else if(id[0]==='r'){const eco=o.type.startsWith('eco_');props.innerHTML=`<label>${eco?'外部系統':'家內'}關係線類型<select data-f="type">${Object.entries(eco?ETYPES:RTYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>`+
   (eco?`<label>箭頭方向<select data-f="dir"><option value="both">雙向</option><option value="ab">指向 ${esc(nodeName(o.b))}</option><option value="ba">指向 ${esc(nodeName(o.a))}</option></select></label>`:'')+`<button data-pa="del" class="danger">刪除關係線</button>`}
- else if(id[0]==='u')props.innerHTML=`<label>關係<select data-f="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}${o.type==='separated'?'<option value="separated">分居（舊資料）</option>':''}</select></label><button data-pa="del" class="danger">刪除關係線</button>`;
+ else if(id[0]==='u')props.innerHTML=`<label>關係<select data-f="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}${o.type==='separated'?'<option value="separated">分居（舊資料）</option>':''}${o.type==='unk'?'<option value="unk">關係不詳（舊資料）</option>':''}</select></label><button data-pa="del" class="danger">刪除關係線</button>`;
  else if(id[0]==='h')props.innerHTML=`<label>框的標示文字<input data-f="label" placeholder="如：同住、生活圈"></label>${sizeSel('labelSize','文字字級',17)}${swatch('color','框線顏色')}${swatch('labelColor','文字顏色')}<label class="chk"><input type="checkbox" data-f="smooth">線條圓滑</label><p class="hint">${o.auto?`會自動跟著框內 ${o.members.length} 人調整。拖動框時，框內的人會一起移動；手動拖白色圓點改形狀後，就改成固定形狀。`:'目前是固定形狀，移動人物時不會自動調整。按下方按鈕重新選人，就會恢復自動調整。'}</p><button data-pa="repick" style="margin-bottom:8px">重新選同住的人</button><button data-pa="del" class="danger">刪除框</button>`;
  else props.innerHTML=`<label>文字<textarea data-f="text"></textarea></label>${swatch('color','文字顏色')}${sizeSel('size','文字字級',14)}<button data-pa="del" class="danger">刪除文字</button>`;
  props.querySelectorAll('[data-f]').forEach(el=>{let v=el.dataset.f==='dir'?(o.dir||'both'):o[el.dataset.f];if(el.dataset.def&&(v==null||v===''))v=el.dataset.def;if(el.type==='color')el.value=v||'#333333';else if(el.type==='checkbox')el.checked=el.dataset.f==='smooth'?v!==false:!!v;else el.value=v??''});
  const hs=props.querySelector('[data-hs]');if(hs)hs.value=o.shape;
+ const kk=props.querySelector('[data-kk]');if(kk){const k=parentK(o);kk.value=(k&&k.kind)||''}
 }
 props.addEventListener('input',e=>{const f=e.target.dataset.f,o=get([...sel][0]);if(!f||!o)return;o[f]=e.target.type==='checkbox'?e.target.checked:e.target.dataset.num?+e.target.value:e.target.value;render()});
-props.addEventListener('change',e=>{if(e.target.dataset.hs){setShape(get([...sel][0]),e.target.value);commit();render();renderProps()}else if(e.target.dataset.f)commit()});
+props.addEventListener('change',e=>{if(e.target.dataset.kk!==undefined){const k=parentK(get([...sel][0]));if(k){if(e.target.value)k.kind=e.target.value;else delete k.kind}commit();render();return}if(e.target.dataset.hs){setShape(get([...sel][0]),e.target.value);commit();render();renderProps()}else if(e.target.dataset.f)commit()});
 props.addEventListener('click',e=>{if(e.target.dataset.pa==='repick'){const o=get([...sel][0]);if(!o)return;const mem=o.members&&o.members.length?o.members:st.people.filter(p=>inHouse(o,p)).map(p=>p.id);setMode('pick');pickEdit=o.id;mem.forEach(id=>pick.add(id));pickHint();render();return}const sw=e.target.closest('[data-sw]');if(sw){const o=get([...sel][0]);if(o){o[sw.dataset.swf]=sw.dataset.sw;commit();render();renderProps()}return}if(e.target.dataset.pa==='del'){delItems([...sel]);commit();render();renderProps()}});
 document.addEventListener('keydown',e=>{
  if(e.target.matches('input,textarea,select'))return;const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;
@@ -1371,13 +1470,48 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ---------- export ---------- */
+function legendItems(){
+ const it=[],ps=st.people,has=f=>ps.some(f);
+ const ic=(o)=>{const q={x:0,y:0,name:'',note:'',age:'',...o};return`<g transform="scale(.6)">${personSVG(q,true)}</g>`};
+ if(has(p=>p.sex==='M'&&!p.client))it.push([ic({sex:'M'}),'男性']);
+ if(has(p=>p.sex==='F'&&!p.client))it.push([ic({sex:'F'}),'女性']);
+ if(has(p=>p.client))it.push([ic({sex:(ps.find(p=>p.client)||{}).sex||'M',client:true}),'個案']);
+ if(has(p=>p.dead))it.push([ic({sex:'M',dead:true}),'已歿']);
+ if(has(p=>p.disabled))it.push([ic({sex:'M',disabled:true}),'身心障礙']);
+ if(has(p=>p.substance))it.push([ic({sex:'M',substance:true}),'藥酒癮']);
+ if(has(p=>p.sex==='U'))it.push([ic({sex:'U'}),'不詳／懷孕']);
+ if(has(p=>p.sex==='D'))it.push([ic({sex:'D'}),'寵物']);
+ const ut=new Set(st.unions.map(u=>u.type||'married'));
+ const uL=(dash,extra='')=>(dash?`<path d="M-18 -8V4M18 -8V4M-18 4H18" fill="none" stroke="${INK}" stroke-width="1.6" stroke-dasharray="6 4"/>`:`<path d="M-18 -8V4H18V-8" fill="none" stroke="${INK}" stroke-width="1.6"/>`)+extra;
+ if(ut.has('married'))it.push([uL(false),'婚姻']);
+ if(ut.has('cohabit')||ut.has('unk'))it.push([uL(true),'同居']);
+ if(ut.has('divorced'))it.push([uL(false,`<path d="M-9 12L1 -4M-1 12L9 -4" stroke="${INK}" stroke-width="1.6"/>`),'離婚']);
+ const kl=(da)=>`<path d="M-16 -10H16M0 -10V12" fill="none" stroke="${INK}" stroke-width="1.6"/>`.replace('M0 -10V12','')+`<path d="M0 -10V12" stroke="${INK}" stroke-width="1.6" stroke-dasharray="${da}"/>`;
+ if(st.kids.some(k=>k.kind==='adopt'))it.push([kl('7 4'),'收養']);
+ if(st.kids.some(k=>k.kind==='foster'))it.push([kl('2 3.5'),'寄養']);
+ if(st.houses.length)it.push([`<rect x="-20" y="-12" width="40" height="24" rx="12" fill="none" stroke="${INK}" stroke-width="1.4"/>`,'同住']);
+ const rt=new Set(st.rels.map(r=>r.type));
+ Object.entries(RTYPES).forEach(([k,v])=>{if(rt.has(k))it.push([relDraw(k,[[-22,0],[22,0]],'both'),v])});
+ const eu=Object.keys(ETYPES).filter(k=>rt.has(k));
+ if(st.systems.length)it.push([`<ellipse cx="0" cy="0" rx="22" ry="12" fill="#fff" stroke="${INK}" stroke-width="1.4"/>`,'外部系統']);
+ eu.forEach(k=>it.push([relDraw(k,[[-22,0],[22,0]],'both'),'外部：'+ETYPES[k]]));
+ return it;
+}
+function legendSVG(x0,y0,W){
+ const it=legendItems();if(!it.length)return{svg:'',h:0};
+ const cw=Math.max(...it.map(i=>wlen(i[1])*13))+64,cols=Math.max(1,Math.floor(W/cw)),rows=Math.ceil(it.length/cols),rh=36;
+ let o=`<text x="${x0}" y="${y0+14}" font-size="14" font-weight="700" fill="${INK}">圖例</text><line x1="${x0}" y1="${y0+22}" x2="${x0+W}" y2="${y0+22}" stroke="#ccc"/>`;
+ it.forEach(([g,t],i)=>{const cx=x0+(i%cols)*cw+24,cy=y0+44+Math.floor(i/cols)*rh;o+=`<g transform="translate(${cx} ${cy})">${g}</g><text x="${cx+32}" y="${cy+5}" font-size="13" fill="#333">${esc(t)}</text>`});
+ return{svg:o,h:30+rows*rh+8};
+}
 function exportSVG(){
  const b=bbox();if(!b)return null;
- const pad=36,head=(st.title||st.date)?62:0;let W=b.w+pad*2;const Hh=b.h+pad*2+head;
- W=Math.max(W,wlen(st.title)*22+pad*2,240);const ox=b.x+b.w/2-W/2,oy=b.y-pad-head;
+ const pad=36,head=(st.title||st.date)?62:0;let W=b.w+pad*2;W=Math.max(W,wlen(st.title||'')*22+pad*2,240);
+ const lg=st.noLegend?{svg:'',h:0}:legendSVG(0,0,W-pad*2);if(lg.h)W=Math.max(W,380);const lg2=st.noLegend?lg:legendSVG(0,0,W-pad*2);let Hh=b.h+pad*2+head+(lg2.h?lg2.h+16:0);
+ const ox=b.x+b.w/2-W/2,oy=b.y-pad-head;const lgs=lg2.h?legendSVG(ox+pad,b.y+b.h+pad+8,W-pad*2).svg:'';
  let hd='';if(st.title)hd+=`<text x="${ox+pad}" y="${oy+pad+14}" font-size="22" font-weight="700" fill="${INK}">${esc(st.title)}</text>`;
  if(st.date)hd+=`<text x="${ox+pad}" y="${oy+pad+(st.title?38:14)}" font-size="13" fill="#555">繪製日期：${esc(st.date)}</text>`;
- const s=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Hh}" viewBox="${ox} ${oy} ${W} ${Hh}"><rect x="${ox}" y="${oy}" width="${W}" height="${Hh}" fill="#fff"/><g font-family="${FONT.replace(/"/g,"'")}">${hd}${worldSVG(true)}</g></svg>`;
+ const s=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Hh}" viewBox="${ox} ${oy} ${W} ${Hh}"><rect x="${ox}" y="${oy}" width="${W}" height="${Hh}" fill="#fff"/><g font-family="${FONT.replace(/"/g,"'")}">${hd}${worldSVG(true)}${lgs}</g></svg>`;
  return{svg:s,w:W,h:Hh};
 }
 async function toCanvas(){
@@ -1430,25 +1564,23 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
  const RL=(t,P,dir)=>relDraw(t,P,dir);
  const PAGES=[
   {t:'歡迎使用家系圖繪製工具',pic:SV(mp('M',150,40)+mp('F',250,40)+L('M150 53V70H250V53')+L('M200 70V88')+mp('M',200,103,{c:1})+`<ellipse cx="345" cy="100" rx="42" ry="20" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(345,104,'學校',13,'#1d1d1f')+RL('eco_pos',[[216,103],[302,100]],'both')),
-   b:['這個工具可以畫<b>家系圖</b>，也能加上外部系統畫成<b>生態圖</b>。','左邊是畫布，右邊（手機在下方）是工具區。','畫的內容只存在<b>你這台裝置的瀏覽器</b>裡，不會上傳。','接下來用幾頁帶你看主要操作，隨時可以按右上角「新手教學」再看一次。']},
+   b:['用來畫家系圖，也能加上外部系統畫成生態圖。','左邊畫圖，右邊（手機在下方）是工具區。','資料只存在你的裝置裡，不會上傳。']},
   {t:'新增人物',pic:SV(mp('M',45,50,{t:'男'})+mp('F',105,50,{t:'女'})+mp('M',165,50,{c:1,t:'個案'})+mp('F',225,50,{x:1,t:'亡女'})+mp('M',285,50,{d:1,t:'身障男'})+mp('U',345,50,{t:'不確定'})+mp('D',405,50,{t:'寵物'})),
-   b:['點右邊的人物按鈕，人物就會出現在畫布上。','<b>點一下人物</b>，可以在右邊填姓名、年齡、備註，也能勾選個案、已歿、身心障礙。','文字可以調整<b>字級</b>和<b>顏色</b>。','直接<b>拖曳</b>可以移動人物。']},
-  {t:'建立家庭關係',pic:SV(mp('M',120,60,{c:1})+`<rect x="150" y="22" width="190" height="80" rx="10" fill="#fff" stroke="#cfcdc6"/>`+tagBtn(160,32,'結婚')+tagBtn(210,32,'同居')+tagBtn(260,32,'加父母')+tagBtn(160,66,'加兄弟')+tagBtn(222,66,'加姊妹')+tagBtn(284,66,'刪除')),
-   b:['<b>點一下人物</b>會出現選單：結婚、同居、加父母、加兄弟姊妹。']},
-  {t:'生孩子、改婚姻關係',pic:SV(mp('M',150,30)+mp('F',290,30)+`<path d="M150 43V60H290V43" fill="none" stroke="#0d7680" stroke-width="5" opacity=".3"/>`+L('M150 43V60H290V43')+L('M220 60V82M180 82H260')+L('M180 82V96M260 82V96')+mp('M',180,109)+mp('F',260,109)+T(360,64,'點這條線',13,'#0d7680','start')),
-   b:['<b>點一下夫妻之間的線</b>：可以生男、生女、懷孕／不明、雙胞胎、三胞胎。','同一條線的選單也能改成<b>結婚、同居、離婚</b>。']},
+   b:['點右邊的人物按鈕，人物就會出現在畫布上。','<b>點一下人物</b>，可以在右邊填姓名、年齡、備註，也能勾選個案、已歿、身心障礙（右半塗黑）、藥酒癮（下半塗黑）。','文字可以調整<b>字級</b>和<b>顏色</b>。','直接<b>拖曳</b>可以移動人物。']},
+  {t:'建立家庭關係',pic:SV(mp('M',110,62,{c:1})+`<rect x="91" y="43" width="38" height="38" rx="4" fill="none" stroke="#0d7680" stroke-width="1.4" stroke-dasharray="4 3"/>`+`<polygon points="110,24 116,35 104,35" fill="#0d7680" transform="rotate(0 110 30)"/>`+`<polygon points="142,56 148,67 136,67" fill="#0d7680" transform="rotate(90 142 62)"/>`+`<polygon points="78,56 84,67 72,67" fill="#0d7680" transform="rotate(-90 78 62)"/>`+`<polygon points="110,90 116,101 104,101" fill="#0d7680" transform="rotate(180 110 96)"/>`+`<circle cx="138" cy="34" r="8" fill="#d0342c"/>`+T(138,38.5,'×',13,'#fff')+`<rect x="160" y="14" width="180" height="98" rx="10" fill="#fff" stroke="#cfcdc6"/>`+T(172,32,'另一半',11,'#6a6a6e','start')+tagBtn(170,38,'結婚（女）')+tagBtn(256,38,'同居（女）')+T(172,80,'兄弟姊妹',11,'#6a6a6e','start')+tagBtn(170,84,'加弟弟')+tagBtn(232,84,'加妹妹')),
+   b:['<b>點一下人物</b>，旁邊會出現<b>小三角形</b>，會有選項。','▲ 加父母　◀ 哥哥姊姊、另一半　▶ 弟弟妹妹、另一半　▼ 加子女','人物右上角的<b>紅色叉叉</b>可以刪除這個人。']},
+  {t:'加子女、改婚姻關係',pic:SV(mp('M',150,30)+mp('F',290,30)+`<path d="M150 43V60H290V43" fill="none" stroke="#0d7680" stroke-width="5" opacity=".3"/>`+L('M150 43V60H290V43')+L('M220 60V82M180 82H260')+L('M180 82V96M260 82V96')+mp('M',180,109)+mp('F',260,109)+T(360,64,'點這條線',13,'#0d7680','start')),
+   b:['<b>點夫妻之間的線</b>：加子女（含雙胞胎、三胞胎），或改成結婚、同居、離婚。','另一方不清楚時，選「<b>生男／生女（父或母不詳）</b>」，不詳的一方畫成三角形。','<b>收養、寄養</b>：點孩子，在右邊「和父母的關係」修改。']},
   {t:'畫同住框',pic:SV(`<ellipse cx="200" cy="74" rx="120" ry="46" fill="none" stroke="#1d1d1f" stroke-width="1.6"/>`+T(335,30,'同住',15,'#333','start')+mp('M',150,56)+mp('F',250,56)+L('M150 69V80H250V69')+mp('M',200,100,{c:1})+L('M200 80V87')),
-   b:['按「<b>同住框</b>」，點選同住的人（會出現藍綠色圈），再按上方的「<b>確認</b>」就會自動框起來。','<b>移動人物時，框會自動跟著調整</b>；拖動框時，框內的人會一起移動。','點框可以改文字、框線和文字顏色；拖白色圓點可以微調形狀；<b>點兩下框線</b>可以加點，點兩下白色圓點可以刪點。','也可以按「自己畫」，一下一下點出框。']},
-  {t:'關係線（家內）',pic:SV(mp('M',80,40)+mp('F',360,40)+RL('conflict',[[100,40],[340,40]])+mp('M',80,100)+mp('F',360,100)+RL('close',[[100,100],[340,100]])+T(220,26,'衝突',12,'#555')+T(220,90,'正向親密',12,'#555')),
-   b:['按「<b>關係線（家內）</b>」，在右邊選線的類型，再依序點兩個人。','有 7 種：正向關係、正向親密、過度親密、溝通中斷、衝突、衝突又親密、關係惡化。','可以<b>一條接一條連續畫</b>，畫完按上方「完成」。','<b>點線</b>可以改類型或刪除。']},
-  {t:'外部系統與生態圖',pic:SV(mp('M',90,65,{c:1})+`<ellipse cx="330" cy="35" rx="50" ry="22" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(330,40,'教會',13,'#1d1d1f')+`<ellipse cx="330" cy="100" rx="50" ry="22" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(330,105,'醫院',13,'#1d1d1f')+RL('eco_strong',[[108,58],[278,38]],'both')+RL('eco_pos',[[108,72],[278,98]],'ab')),
-   b:['按「<b>外部系統</b>」新增橢圓框，在右邊輸入名稱（教會、學校、醫院、社福團體…）。','按「<b>關係線（外部系統）</b>」畫生態圖的線：正向、負向、強烈、緊張。','可以選<b>雙向</b>或<b>單向</b>箭頭；單向時箭頭從先點的指向後點的。','外部系統的線也可以連到<b>同住框</b>，代表整個家庭一起使用。']},
+   b:['按「<b>同住框</b>」，點選同住的人，再按「<b>確認</b>」。','移動人物時框會自動調整，拖動框時框內的人會一起移動。','點框可以改文字和顏色。']},
+  {t:'關係線',pic:SV(mp('M',70,40)+mp('F',250,40)+RL('conflict',[[90,40],[230,40]])+T(160,24,'家內：衝突',12,'#555')+mp('M',70,100,{c:1})+`<ellipse cx="340" cy="100" rx="46" ry="20" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(340,105,'學校',13,'#1d1d1f')+RL('eco_strong',[[90,100],[292,100]],'both')+T(190,86,'外部：強烈關係',12,'#555')),
+   b:['「<b>關係線（家內）</b>」：選類型，依序點兩個人，可以連續畫，按「完成」結束。','「<b>外部系統</b>」可新增橢圓框，再用「<b>關係線（外部系統）</b>」畫生態圖的線，可選單向或雙向箭頭。','點線可以改類型或刪除。']},
   {t:'移動與排版',pic:SV(mp('M',130,35)+mp('F',270,35)+L('M130 48V62H270V48')+L('M200 62V78')+mp('F',200,92)+T(330,96,'↔ 左右拖',13,'#0d7680','start')+T(330,40,'↕ 整輩一起',13,'#0d7680','start')),
-   b:['左右拖人物，他的<b>孩子、配偶會一起移動</b>。','上下拖人物，<b>同一輩會整排一起移動</b>，保持水平。','放開後會自動排開重疊的人。','按住 <b>Shift</b> 在空白處拖曳可以<b>框選多人</b>，或按住 Shift 逐一點人物多選，再一起拖動。','拖空白處移動畫布；滾輪或手機<b>兩指</b>縮放；按「置中」看全圖；做錯可以按「<b>復原</b>」。','電腦快捷鍵：<b>Delete</b> 刪除選取的東西，<b>Ctrl+Z</b> 復原。']},
+   b:['左右拖人物時，<b>配偶和孩子會一起移動</b>；上下拖時，同一輩整排一起移動。','放開後會自動排開重疊的人。','拖空白處可以移動畫布，用滾輪或兩指縮放，按「置中」看全圖，做錯了按「復原」。']},
   {t:'匯出與存檔',pic:SV(`<rect x="80" y="18" width="70" height="94" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(115,72,'PDF',16,'#c62828')+`<rect x="185" y="18" width="70" height="94" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(220,72,'JPG',16,'#1565c0')+`<rect x="290" y="18" width="70" height="94" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(325,72,'存檔',15,'#2e7d32')),
-   b:['先填<b>標題</b>和<b>繪製日期</b>，會印在匯出的圖上方。','可以匯出 <b>PDF、JPG、PNG</b>。','「<b>存成檔案</b>」存成 .json，之後用「開啟檔案」繼續編輯。']},
+   b:['填好標題、日期後，可以匯出 <b>PDF、JPG、PNG</b>，也可以附上圖例。','按「<b>存成檔案</b>」，之後可以用「開啟檔案」繼續編輯。']},
   {t:'有問題歡迎回饋',pic:SV(tagBtn(120,52,'新手教學',1)+tagBtn(205,52,'問題回饋')+tagBtn(290,52,'更新紀錄')),
-   b:['右上角「<b>問題回饋</b>」可以寫下遇到的問題或想要的功能。','「<b>更新紀錄</b>」可以看每次更新了什麼。','準備好了，按「開始使用」就能開始畫圖！']}
+   b:['有問題或想要的功能，按右上角「<b>問題回饋</b>」。','準備好了，按「<b>開始使用</b>」！']}
  ];
  let ti=0;const tut=$('#tut');
  const show=i=>{ti=Math.max(0,Math.min(PAGES.length-1,i));const pg=PAGES[ti];
@@ -1474,10 +1606,12 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
  send.addEventListener('click',e=>{if(!ta.value.trim()){e.preventDefault();return}done.hidden=false;setTimeout(()=>{ta.value='';upd()},400)});
 }
 /* ---------- changelog ---------- */
-const VERSION='V5.4';
+const VERSION='V5.6';
 const getSeen=()=>{let s=null;try{s=localStorage.getItem('genogram-seen-version')}catch(e){}return({V1:'V5.1',V2:'V5.2'})[s]||s};
 const CHANGELOG=[
- {v:'V5.4',d:'2026/12/08',items:[['修正','雙方都加了父母後再移動人物，兩對父母可能重疊或交錯的問題'],['調整','拖動人物時不會越過自己的配偶，維持男左女右'],['修正','兄弟姊妹結婚、或拖動孫輩之後，親子線偶爾出現折線的問題']]},
+ {v:'V5.6',d:'2026/12/08',items:[['新增','子女可以設定為收養（親子線虛線）或寄養（點線），點孩子後在右邊「和父母的關係」修改'],['新增','藥酒癮符號（下半塗黑），可和身心障礙（右半塗黑）同時勾選'],['調整','圖例會一併列出收養、寄養與藥酒癮'],['修正','某些婚姻線排列（例如不詳的人再結婚）會讓畫面卡住、出現錯誤的問題'],['修正','畫面縮小時，小三角形、紅色叉叉和選單互相擋住、點不到的問題'],['調整','人物左右兩側都有三角形：左邊加哥哥／姊姊（年長），右邊加弟弟／妹妹（年幼）'],['調整','同居的虛線，左右兩邊的虛線樣式對稱一致'],['調整','拿掉「關係不詳」選項（和同居畫法相同，容易混淆）；父或母不詳的孩子改用同居的虛線連接'],['調整','人物下方三角形改名「加子女」，只留生男、生女、生男／生女（父或母不詳），選項更精簡'],['調整','新手教學精簡為 9 頁，文字更簡短好讀'],['新增','結婚、同居都能選擇對方是男或女：結婚（男）、結婚（女）、同居（男）、同居（女），可以畫同性伴侶']]},
+ {v:'V5.5',d:'2026/12/08',items:[['新增','點人物可以直接「生男／生女（母不詳）」或「（父不詳）」，不詳的一方畫成三角形'],['修正','夾在夫妻中間的兄弟姊妹結婚時，順序維持不變，外圍夫妻的連線會自動畫低一點，不會和裡面的夫妻線重疊'],['調整','同一個人再次結婚時，新配偶排在前一任的外側，第二次、第三次結婚的連線依序畫低一點，比較清楚'],['修正','有多段婚姻時拖動子女，配偶跑到另一側（女生跑到男生左邊）的問題'],['新增','選取人物後旁邊出現小三角形：上方加父母、側邊（男右女左）結婚／同居與加兄弟姊妹、下方生男／生女，還沒有另一半時會自動補上；點人物不再跳出大選單，右上角的紅色叉叉可以刪除'],['新增','匯出 PDF／JPG／PNG 時自動附上圖例，只列出圖上用到的符號和線條，可在匯出區取消勾選']]},
+ {v:'V5.4',d:'2026/12/08',items:[['修正','雙方都加了父母後再移動人物，兩對父母可能重疊或交錯的問題'],['調整','拖動人物時不會越過自己的配偶，維持男左女右'],['修正','兄弟姊妹結婚、或拖動孫輩之後，親子線偶爾出現折線的問題'],['調整','結婚不改變兄弟姊妹順序；幫嫁娶進來的配偶加父母時，男方往左、女方往右移出去建立他的家庭，兩邊家族不再交錯']]},
  {v:'V5.3',d:'2026/12/03',items:[['新增','身障男、身障女符號（右半塗黑），點人物也能勾選「身心障礙」'],['新增','右上角「新手教學」：用一頁一頁的圖文說明帶你認識所有操作'],['修正','同住框點兩下框線加點、點兩下白色圓點刪點沒有反應的問題（電腦與手機）']]},
  {v:'V5.2',d:'2026/11/30',items:[['新增','問題回饋：右上角「問題回饋」寫下問題或建議，按送出會打開回饋表單並自動填好內容，再按「提交」即可']]},
  {v:'V5.1',d:'2026/11/26',items:[['新增','所有文字都能調整字體大小：姓名、年齡、備註、外部系統、同住框文字、文字註記'],['新增','更新紀錄：每次更新後第一次打開會顯示，也可以按右上角「更新紀錄」隨時查看']]},
