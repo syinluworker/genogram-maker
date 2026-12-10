@@ -425,6 +425,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 310px;min-height:0}
 #svg{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none}
 #tb{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:3}
 #tb button{min-width:40px}
+#bFree[aria-pressed=true]{background:#0d7680;color:#fff;border-color:#0d7680}
 #modeHint[hidden]{display:none}#modeHint button{min-height:32px;padding:2px 12px;background:#fff;color:#0d7680;border:0;font-size:13px}
 .sw{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:-4px 0 10px}.sw button{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line)}.sw input[type=color]{display:inline-block;width:44px;height:32px;min-height:32px;padding:2px;margin:0}
 .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.row3 label{font-size:12px}.row3 select{font-size:15px;padding:6px 4px}
@@ -541,7 +542,11 @@ button{touch-action:manipulation}
  #tb button{min-width:44px;min-height:44px}
  #menu button{min-height:42px;font-size:15px;padding:6px 12px}
  #menu{max-width:min(280px,calc(100% - 12px))}
- #modeHint{top:62px}
+ #modeHint{top:auto;bottom:8px;padding:4px 6px 4px 12px;font-size:12.5px;gap:6px;border-radius:16px;flex-wrap:nowrap;width:max-content;max-width:calc(100% - 10px)}
+ #modeHint>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+ #modeHint button{flex-shrink:0}
+ #modeHint button{min-height:30px;padding:2px 10px;font-size:13px}
+ #modeHint .gl{display:none}
 }
 </style>
 </head>
@@ -561,6 +566,7 @@ button{touch-action:manipulation}
    <button id="bOut" title="縮小">－</button>
    <button id="bIn" title="放大">＋</button>
    <button id="bFit" title="把整張圖置中">置中</button>
+   <button id="bFree" aria-pressed="false" title="打開後拖誰只動誰，可以任意擺放（可能出現折線）">自由移動</button>
   </div>
   <div id="modeHint" hidden></div>
   <svg id="svg" xmlns="http://www.w3.org/2000/svg"><g id="world"></g></svg>
@@ -639,7 +645,7 @@ const ECO_MAP={positive:'eco_pos',close:'eco_strong',fused:'eco_strong',conflict
 const FAM_MAP={eco_pos:'positive',eco_strong:'close',eco_neg:'conflict',eco_tense:'worse'};
 let relType='positive',ecoType='eco_pos',ecoDir='both',relKind='fam',relFrom=null;
 const nodeName=id=>{const n=NODE(id);if(!n)return'';if(id[0]==='s')return String(n.text||'外部系統').split('\n')[0];if(id[0]==='h')return n.label||'同住框';return n.name||SEX[n.sex]};
-const TYPES={married:'結婚／連結',cohabit:'同居',divorced:'離婚'};
+const TYPES={married:'結婚／連結',cohabit:'同居',separated:'分居',divorced:'離婚',breakup:'分手'};
 const SEX={M:'男',F:'女',U:'不確定',D:'寵物'};
 let st,sel=new Set(),hover=null,hideT=null,drag=null,mode='select',view={x:0,y:0,k:1},hist=[],hi=-1,DL=null;
 
@@ -702,6 +708,12 @@ function halfRight(sex,x,y,h){
  if(sex==='D')return `<polygon points="${x},${y-h-3} ${x+h+3},${y} ${x},${y+h+3}" fill="${INK}"/>`;
  return `<polygon points="${x},${y-h} ${x+h+3},${y+h} ${x},${y+h}" fill="${INK}"/>`;
 }
+function quadTL(sex,x,y,h){
+ if(sex==='M')return `<rect x="${x-h}" y="${y-h}" width="${h}" height="${h}" fill="${INK}"/>`;
+ if(sex==='F')return `<path d="M${x} ${y}L${x-h} ${y}A${h} ${h} 0 0 1 ${x} ${y-h}Z" fill="${INK}"/>`;
+ if(sex==='D')return `<polygon points="${x},${y-h-3} ${x},${y} ${x-h-3},${y}" fill="${INK}"/>`;
+ return `<polygon points="${x},${y-h} ${x},${y} ${x-(h+3)/2},${y}" fill="${INK}"/>`;
+}
 function halfBottom(sex,x,y,h){
  if(sex==='M')return `<rect x="${x-h}" y="${y}" width="${h*2}" height="${h}" fill="${INK}"/>`;
  if(sex==='F')return `<path d="M${x-h} ${y}A${h} ${h} 0 0 0 ${x+h} ${y}Z" fill="${INK}"/>`;
@@ -711,11 +723,13 @@ function halfBottom(sex,x,y,h){
 function personSVG(p,ex){
  const{x,y}=p,fill=p.client?'#c4c4c4':'#fff',a=`fill="${fill}" stroke="${INK}" stroke-width="1.6"`;
  let sh=p.sex==='D'?`<polygon points="${x},${y-H-3} ${x+H+3},${y} ${x},${y+H+3} ${x-H-3},${y}" ${a} stroke-linejoin="round"/>`:p.sex==='M'?`<rect x="${x-H}" y="${y-H}" width="${S}" height="${S}" ${a}/>`:p.sex==='F'?`<circle cx="${x}" cy="${y}" r="${H}" ${a}/>`:`<polygon points="${x},${y-H} ${x+H+3},${y+H} ${x-H-3},${y+H}" ${a} stroke-linejoin="round"/>`;
- if(p.disabled||p.substance){const ol=sh.replace(`fill="${fill}"`,'fill="none"');sh+=(p.disabled?halfRight(p.sex,x,y,H):'')+(p.substance?halfBottom(p.sex,x,y,H):'')+ol}
+ const blk=p.disabled||p.substance||p.chronic;
+ if(blk){const ol=sh.replace(`fill="${fill}"`,'fill="none"');sh+=(p.disabled?halfRight(p.sex,x,y,H):'')+(p.substance?halfBottom(p.sex,x,y,H):'')+(p.chronic?quadTL(p.sex,x,y,H):'')+ol}
+ if(p.client&&p.disabled&&p.substance&&p.chronic){const g=6,c='fill="#c4c4c4" stroke="none"';sh=(p.sex==='D'?`<polygon points="${x},${y-H-3-g} ${x+H+3+g},${y} ${x},${y+H+3+g} ${x-H-3-g},${y}" ${c}/>`:p.sex==='M'?`<rect x="${x-H-g}" y="${y-H-g}" width="${S+2*g}" height="${S+2*g}" ${c}/>`:p.sex==='F'?`<circle cx="${x}" cy="${y}" r="${H+g}" ${c}/>`:`<polygon points="${x},${y-H-g*1.6} ${x+H+3+g*1.4},${y+H+g*.7} ${x-H-3-g*1.4},${y+H+g*.7}" ${c}/>`)+sh}
  {let xd='';if(p.dead&&p.sex==='D')xd=`M${x} ${y-H-3}V${y+H+3}M${x-H-3} ${y}H${x+H+3}`;
   else if(p.dead){const r=p.sex==='F'?H*.707:p.sex==='U'?H*.5:H,cy=p.sex==='U'?y+6:y;xd=`M${x-r} ${cy-r}L${x+r} ${cy+r}M${x+r} ${cy-r}L${x-r} ${cy+r}`}
-  if(xd)sh+=(p.disabled||p.substance?`<path d="${xd}" stroke="#fff" stroke-width="4.5"/>`:'')+`<path d="${xd}" stroke="${INK}" stroke-width="1.6"/>`}
- if(p.age!==''&&p.age!=null){const fs=wlen(p.age)>2.5?Math.round(AS(p)*.8):AS(p);sh+=`<text x="${x}" y="${(y+(p.sex==='U'?6:0)+fs*.36).toFixed(1)}" text-anchor="middle" font-size="${fs}" fill="${INK}" stroke="${p.disabled||p.substance?'#fff':fill}" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(p.age)}</text>`}
+  if(xd)sh+=(blk?`<path d="${xd}" stroke="#fff" stroke-width="4.5"/>`:'')+`<path d="${xd}" stroke="${INK}" stroke-width="1.6"/>`}
+ if(p.age!==''&&p.age!=null){const fs=wlen(p.age)>2.5?Math.round(AS(p)*.8):AS(p);sh+=`<text x="${x}" y="${(y+(p.sex==='U'?6:0)+fs*.36).toFixed(1)}" text-anchor="middle" font-size="${fs}" fill="${INK}" stroke="${blk?'#fff':fill}" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(p.age)}</text>`}
  const halo='stroke="#fff" stroke-width="5" paint-order="stroke" stroke-linejoin="round"',nl=noteLines(p);
  if(p.name){const w=wlen(p.name)*NS(p)+6,top=y+H+4,bot=y+H+nameH(p);
   sh+=`<rect x="${x-w/2}" y="${top}" width="${w}" height="${bot-top}" fill="#fff"/>`}
@@ -731,9 +745,10 @@ function personSVG(p,ex){
 }
 function unionSVG(u,ex){
  const g=uGeom(u);if(!g)return'';const{a,b,ly,mx}=g;
- const d=`M${a.x} ${a.y+H}V${ly}H${b.x}V${b.y+H}`,dash=(u.type==='cohabit'||u.type==='unk');
+ const d=`M${a.x} ${a.y+H}V${ly}H${b.x}V${b.y+H}`,dash=(u.type==='cohabit'||u.type==='unk'||u.type==='breakup');
  let o=dash?`<path d="M${a.x} ${a.y+H}V${ly}M${b.x} ${b.y+H}V${ly}M${a.x} ${ly}H${b.x}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-dasharray="6 4"/>`:`<path d="${d}" fill="none" stroke="${INK}" stroke-width="1.6"/>`;
  if(u.type==='separated')o+=`<path d="M${mx-5} ${ly+8}L${mx+5} ${ly-8}" stroke="${INK}" stroke-width="1.6"/>`;
+ if(u.type==='breakup')o+=`<path d="M${mx-7} ${ly-7}L${mx+7} ${ly+7}M${mx+7} ${ly-7}L${mx-7} ${ly+7}" stroke="${INK}" stroke-width="1.8"/>`;
  if(u.type==='divorced')o+=`<path d="M${mx-9} ${ly+8}L${mx+1} ${ly-8}M${mx-1} ${ly+8}L${mx+9} ${ly-8}" stroke="${INK}" stroke-width="1.6"/>`;
  const ks=st.kids.filter(k=>k.u===u.id).map(k=>({k,p:P(k.p)})).filter(o=>o.p);
  if(ks.length){
@@ -980,10 +995,10 @@ function refreshFrames(only){
  st.houses=st.houses.filter(o=>{if(!o.auto||!o.members)return true;o.members=o.members.filter(id=>P(id));return o.members.length>0});
  st.houses.forEach(o=>{if(!o.auto||!o.members)return;if(only&&!o.members.some(id=>only.has(id)))return;const pts=frameAround(o.members.map(P));if(pts){o.pts=pts;o.shape='free'}});
 }
-function commit(){alignGen();tidy(tidyFixed||[]);tidyFixed=null;refreshFrames();hist=hist.slice(0,hi+1);hist.push(JSON.stringify(st));if(hist.length>150)hist.shift();hi=hist.length-1;try{localStorage.setItem(KEY,hist[hi])}catch(e){}}
+function commit(){if(!st.free){alignGen();tidy(tidyFixed||[])}tidyFixed=null;refreshFrames();hist=hist.slice(0,hi+1);hist.push(JSON.stringify(st));if(hist.length>150)hist.shift();hi=hist.length-1;try{localStorage.setItem(KEY,hist[hi])}catch(e){}}
 function restore(){st=JSON.parse(hist[hi]);sel.clear();hover=null;syncMeta();render();renderProps();try{localStorage.setItem(KEY,hist[hi])}catch(e){}}
 const undo=()=>{if(hi>0){hi--;restore()}},redo=()=>{if(hi<hist.length-1){hi++;restore()}};
-function syncMeta(){$('#iTitle').value=st.title||'';$('#iDate').value=st.date||'';$('#iLegend').checked=!st.noLegend}
+function syncMeta(){$('#iTitle').value=st.title||'';$('#iDate').value=st.date||'';$('#iLegend').checked=!st.noLegend;syncFree()}
 
 /* ---------- actions ---------- */
 const occupied=(x,y,skip)=>st.people.some(o=>o!==skip&&Math.abs(o.x-x)<70&&Math.abs(o.y-y)<70);
@@ -1232,6 +1247,7 @@ svg.addEventListener('pointerdown',e=>{
    {const gm=genMap(),keys=new Set(drag.items.map(i=>gm.get(i.o.id)).filter(Boolean).map(k=>k.c+':'+k.g));
     drag.ox=new Map(st.people.map(p=>[p.id,p.x]));drag.selP=new Set(drag.items.filter(i=>i.o.sex).map(i=>i.o.id));
     drag.rows=st.people.filter(p=>{const k=gm.get(p.id);return k&&keys.has(k.c+':'+k.g)}).map(o=>({o,y:o.y}))}
+   if(st.free){drag.rows=[];drag.lk=new Set()}
   }
   renderProps();
  }else if(mode==='house')drag={type:'draw',s:pt,box:{x:pt.x,y:pt.y,w:0,h:0}};
@@ -1247,7 +1263,7 @@ svg.addEventListener('pointermove',e=>{
   view={k,x:mx-(drag.m0.x-v.x)*k/v.k,y:my-(drag.m0.y-v.y)*k/v.k};render();return}
  if(mode==='poly'){if(poly.length){const pt=wpt(e);polyCur=[pt.x,pt.y];render()}return}
  if(!drag)return;const pt=wpt(e),d=drag;
- if(d.type==='move'){const dx=pt.x-d.s.x,dy=pt.y-d.s.y;if(!d.moved&&Math.hypot(dx,dy)*view.k>(e.pointerType==='mouse'?4:12))d.moved=true;if(d.moved){const sx=snap(dx),sy=snap(dy);d.items.forEach(i=>{if(i.pts){i.o.pts=i.pts.map(p=>[p[0]+sx,p[1]+sy])}else{i.o.x=snap(i.x+dx);if(!d.lk.has(i.o.id))i.o.y=snap(i.y+dy)}});d.rows.forEach(r=>{r.o.y=snap(r.y+dy)});st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||Math.abs(a.y-b.y)>=60)return;const ia=d.selP.has(a.id),ib=d.selP.has(b.id);if(ia===ib)return;if(ia&&a.x>b.x-MIN)a.x=b.x-MIN;if(ib&&b.x<a.x+MIN)b.x=a.x+MIN});st.people.forEach(p=>{if(!d.selP.has(p.id)&&d.ox.has(p.id))p.x=d.ox.get(p.id)});solve(d.selP);st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||Math.abs(a.y-b.y)>=60||a.x<b.x)return;if(!d.selP.has(b.id))b.x=a.x+MIN;else if(!d.selP.has(a.id))a.x=b.x-MIN});
+ if(d.type==='move'){const dx=pt.x-d.s.x,dy=pt.y-d.s.y;if(!d.moved&&Math.hypot(dx,dy)*view.k>(e.pointerType==='mouse'?4:12))d.moved=true;if(d.moved){const sx=snap(dx),sy=snap(dy);d.items.forEach(i=>{if(i.pts){i.o.pts=i.pts.map(p=>[p[0]+sx,p[1]+sy])}else{i.o.x=snap(i.x+dx);if(!d.lk.has(i.o.id))i.o.y=snap(i.y+dy)}});if(st.free){if(d.selP.size)refreshFrames(d.selP);render();return}d.rows.forEach(r=>{r.o.y=snap(r.y+dy)});st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||Math.abs(a.y-b.y)>=60)return;const ia=d.selP.has(a.id),ib=d.selP.has(b.id);if(ia===ib)return;if(ia&&a.x>b.x-MIN)a.x=b.x-MIN;if(ib&&b.x<a.x+MIN)b.x=a.x+MIN});st.people.forEach(p=>{if(!d.selP.has(p.id)&&d.ox.has(p.id))p.x=d.ox.get(p.id)});solve(d.selP);st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||Math.abs(a.y-b.y)>=60||a.x<b.x)return;if(!d.selP.has(b.id))b.x=a.x+MIN;else if(!d.selP.has(a.id))a.x=b.x-MIN});
   if(d.selP.size){const mv=new Set(st.people.filter(p=>p.x!==d.ox.get(p.id)||d.selP.has(p.id)).map(p=>p.id));refreshFrames(mv)}}}
  else if(d.type==='vtx'){d.o.pts[d.i]=[snap(pt.x),snap(pt.y)];d.o.auto=false;d.o.manual=true;d.moved=true}
  else if(d.type==='free'){const l=d.pts[d.pts.length-1];if(Math.hypot(pt.x-l[0],pt.y-l[1])>6)d.pts.push([pt.x,pt.y])}
@@ -1296,8 +1312,8 @@ function vcenter(){return{x:(stage.clientWidth/2-view.x)/view.k,y:(stage.clientH
 let poly=[],polyCur=null;
 function relHint(){
  const mh=$('#modeHint');
- mh.innerHTML=relKind==='fam'?`<span>${relFrom?'再點另一個人':'點第一個人'}；線的類型在右側選</span><button id="rCancel">完成</button>`
-  :`<span>${relFrom?'再點另一端':'點第一端（外部系統、人物或同住框的框線）'}${ecoDir==='one'?'；箭頭從先點的指向後點的':''}</span><button id="rCancel">完成</button>`;
+ mh.innerHTML=relKind==='fam'?`<span>${relFrom?'再點另一個人':'點第一個人'}（線的類型在工具區選）</span><button id="rCancel">完成</button>`
+  :`<span>${relFrom?'再點另一端':ecoDir==='one'?'點第一端（箭頭從先點的指向後點的）':'點第一端（外部系統、人物或同住框）'}</span><button id="rCancel">完成</button>`;
  $('#rCancel').onclick=()=>setMode('select');renderProps();
 }
 function relPicker(){
@@ -1384,7 +1400,14 @@ function setMode(m,from){const was=mode;mode=m;pick=new Set();if(m!=='pick')pick
  if(m==='rel'){sel.clear();hover=null;renderProps();relHint()}
  if(m==='poly'){sel.clear();hover=null;renderProps();mh.innerHTML='<span>一下一下點，圍住同住的人；點回第一個點完成</span><button id="pBack">退一步</button><button id="pDone">完成</button><button id="pCancel">取消</button>';
   $('#pDone').onclick=finishPoly;$('#pCancel').onclick=()=>setMode('select');$('#pBack').onclick=()=>{poly.pop();render()}}
- render()}
+ render();if(!mh.hidden&&was!==m)requestAnimationFrame(avoidHint)}
+function avoidHint(){const mh=$('#modeHint'),b=bbox();if(mh.hidden||!b)return;
+ const sr=stage.getBoundingClientRect(),hr=mh.getBoundingClientRect(),tr=$('#tb').getBoundingClientRect(),sw=stage.clientWidth;
+ if(hr.top-sr.top<stage.clientHeight/2)return;
+ const k=view.k,x0=view.x+b.x*k,x1=x0+b.w*k,y0=view.y+b.y*k,y1=y0+b.h*k,ht=hr.top-sr.top-8,top=tr.bottom-sr.top+8;
+ if(!(y1>ht&&x1>hr.left-sr.left&&x0<hr.right-sr.left)&&y0>=top)return;
+ const avail=ht-top;if(avail<60)return;const kk=Math.max(.15,Math.min(k,(sw-30)/b.w,avail/b.h));
+ view={k:kk,x:sw/2-(b.x+b.w/2)*kk,y:top+avail/2-(b.y+b.h/2)*kk};render()}
 function finishPoly(){
  const k=[];poly.forEach(p=>{const l=k[k.length-1];if(!l||Math.hypot(p[0]-l[0],p[1]-l[1])>8)k.push(p)});
  if(k.length<3){toast('至少要點 3 個點才能圍成框');return}
@@ -1423,6 +1446,8 @@ $('#bRel').onclick=()=>{if(mode==='rel'&&relKind==='fam')return setMode('select'
 $('#bRelE').onclick=()=>{if(mode==='rel'&&relKind==='eco')return setMode('select');relKind='eco';setMode('rel')};
 $('#bText').onclick=()=>{const v=vcenter(),t={id:nid('t'),x:snap(v.x-40),y:snap(v.y-60),text:'註記文字',size:14};st.texts.push(t);sel=new Set([t.id]);commit();render();renderProps();const ta=props.querySelector('textarea');if(ta){ta.focus();ta.select()}};
 $('#bUndo').onclick=undo;$('#bRedo').onclick=redo;$('#bFit').onclick=fit;
+function syncFree(){const b=$('#bFree');b.setAttribute('aria-pressed',st.free?'true':'false');}
+$('#bFree').onclick=()=>{st.free=!st.free;commit();render();syncFree();toast(st.free?'自由移動：拖誰只動誰，可能出現折線':'已恢復自動排版')};
 $('#bIn').onclick=()=>zoomAt(stage.clientWidth/2,stage.clientHeight/2,1.2);$('#bOut').onclick=()=>zoomAt(stage.clientWidth/2,stage.clientHeight/2,1/1.2);
 $('#bClear').onclick=()=>{st={...blank(),title:'',date:st.date||today()};sel.clear();hover=null;commit();syncMeta();render();renderProps();fit();toast('已清空，按「復原」可以救回')};
 $('#iTitle').addEventListener('input',e=>{st.title=e.target.value});$('#iDate').addEventListener('input',e=>{st.date=e.target.value});
@@ -1442,6 +1467,7 @@ function renderProps(){
   <label class="chk"><input type="checkbox" data-f="dead">已歿（打叉）</label>
   <label class="chk"><input type="checkbox" data-f="disabled">身心障礙（右半塗黑）</label>
   <label class="chk"><input type="checkbox" data-f="substance">藥酒癮（下半塗黑）</label>
+  <label class="chk"><input type="checkbox" data-f="chronic">慢性病（左上塗黑）</label>
   ${parentK(o)?`<label>和父母的關係<select data-kk><option value="">親生</option><option value="adopt">收養（虛線）</option><option value="foster">寄養（點線）</option></select></label>`:''}
   <label>備註（顯示在名字下方，可按 Enter 換行；太長會自動換行）<textarea data-f="note" rows="2" placeholder="如：主要照顧者、身障、在外地工作"></textarea></label>
   ${swatch('noteColor','備註文字顏色')}
@@ -1450,7 +1476,7 @@ function renderProps(){
  else if(id[0]==='s')props.innerHTML=`<label>外部系統名稱（可按 Enter 換行）<textarea data-f="text" rows="2" placeholder="如：教會、學校、醫院、社福團體"></textarea></label>${sizeSel('size','文字字級',14)}<p class="hint">可以用「關係線」把家人或同住框連到這個外部系統。</p><button data-pa="del" class="danger">刪除外部系統</button>`;
  else if(id[0]==='r'){const eco=o.type.startsWith('eco_');props.innerHTML=`<label>${eco?'外部系統':'家內'}關係線類型<select data-f="type">${Object.entries(eco?ETYPES:RTYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>`+
   (eco?`<label>箭頭方向<select data-f="dir"><option value="both">雙向</option><option value="ab">指向 ${esc(nodeName(o.b))}</option><option value="ba">指向 ${esc(nodeName(o.a))}</option></select></label>`:'')+`<button data-pa="del" class="danger">刪除關係線</button>`}
- else if(id[0]==='u')props.innerHTML=`<label>關係<select data-f="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}${o.type==='separated'?'<option value="separated">分居（舊資料）</option>':''}${o.type==='unk'?'<option value="unk">關係不詳（舊資料）</option>':''}</select></label><button data-pa="del" class="danger">刪除關係線</button>`;
+ else if(id[0]==='u')props.innerHTML=`<label>關係<select data-f="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}${o.type==='unk'?'<option value="unk">關係不詳（舊資料）</option>':''}</select></label><button data-pa="del" class="danger">刪除關係線</button>`;
  else if(id[0]==='h')props.innerHTML=`<label>框的標示文字<input data-f="label" placeholder="如：同住、生活圈"></label>${sizeSel('labelSize','文字字級',17)}${swatch('color','框線顏色')}${swatch('labelColor','文字顏色')}<label class="chk"><input type="checkbox" data-f="smooth">線條圓滑</label><p class="hint">${o.auto?`會自動跟著框內 ${o.members.length} 人調整。拖動框時，框內的人會一起移動；手動拖白色圓點改形狀後，就改成固定形狀。`:'目前是固定形狀，移動人物時不會自動調整。按下方按鈕重新選人，就會恢復自動調整。'}</p><button data-pa="repick" style="margin-bottom:8px">重新選同住的人</button><button data-pa="del" class="danger">刪除框</button>`;
  else props.innerHTML=`<label>文字<textarea data-f="text"></textarea></label>${swatch('color','文字顏色')}${sizeSel('size','文字字級',14)}<button data-pa="del" class="danger">刪除文字</button>`;
  props.querySelectorAll('[data-f]').forEach(el=>{let v=el.dataset.f==='dir'?(o.dir||'both'):o[el.dataset.f];if(el.dataset.def&&(v==null||v===''))v=el.dataset.def;if(el.type==='color')el.value=v||'#333333';else if(el.type==='checkbox')el.checked=el.dataset.f==='smooth'?v!==false:!!v;else el.value=v??''});
@@ -1479,12 +1505,15 @@ function legendItems(){
  if(has(p=>p.dead))it.push([ic({sex:'M',dead:true}),'已歿']);
  if(has(p=>p.disabled))it.push([ic({sex:'M',disabled:true}),'身心障礙']);
  if(has(p=>p.substance))it.push([ic({sex:'M',substance:true}),'藥酒癮']);
+ if(has(p=>p.chronic))it.push([ic({sex:'M',chronic:true}),'慢性病']);
  if(has(p=>p.sex==='U'))it.push([ic({sex:'U'}),'不詳／懷孕']);
  if(has(p=>p.sex==='D'))it.push([ic({sex:'D'}),'寵物']);
  const ut=new Set(st.unions.map(u=>u.type||'married'));
  const uL=(dash,extra='')=>(dash?`<path d="M-18 -8V4M18 -8V4M-18 4H18" fill="none" stroke="${INK}" stroke-width="1.6" stroke-dasharray="6 4"/>`:`<path d="M-18 -8V4H18V-8" fill="none" stroke="${INK}" stroke-width="1.6"/>`)+extra;
  if(ut.has('married'))it.push([uL(false),'婚姻']);
  if(ut.has('cohabit')||ut.has('unk'))it.push([uL(true),'同居']);
+ if(ut.has('separated'))it.push([uL(false,`<path d="M-5 12L5 -4" stroke="${INK}" stroke-width="1.6"/>`),'分居']);
+ if(ut.has('breakup'))it.push([uL(true,`<path d="M-7 -3L7 11M7 -3L-7 11" stroke="${INK}" stroke-width="1.8"/>`),'分手']);
  if(ut.has('divorced'))it.push([uL(false,`<path d="M-9 12L1 -4M-1 12L9 -4" stroke="${INK}" stroke-width="1.6"/>`),'離婚']);
  const kl=(da)=>`<path d="M-16 -10H16M0 -10V12" fill="none" stroke="${INK}" stroke-width="1.6"/>`.replace('M0 -10V12','')+`<path d="M0 -10V12" stroke="${INK}" stroke-width="1.6" stroke-dasharray="${da}"/>`;
  if(st.kids.some(k=>k.kind==='adopt'))it.push([kl('7 4'),'收養']);
@@ -1566,17 +1595,17 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
   {t:'歡迎使用家系圖繪製工具',pic:SV(mp('M',150,40)+mp('F',250,40)+L('M150 53V70H250V53')+L('M200 70V88')+mp('M',200,103,{c:1})+`<ellipse cx="345" cy="100" rx="42" ry="20" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(345,104,'學校',13,'#1d1d1f')+RL('eco_pos',[[216,103],[302,100]],'both')),
    b:['用來畫家系圖，也能加上外部系統畫成生態圖。','左邊畫圖，右邊（手機在下方）是工具區。','資料只存在你的裝置裡，不會上傳。']},
   {t:'新增人物',pic:SV(mp('M',45,50,{t:'男'})+mp('F',105,50,{t:'女'})+mp('M',165,50,{c:1,t:'個案'})+mp('F',225,50,{x:1,t:'亡女'})+mp('M',285,50,{d:1,t:'身障男'})+mp('U',345,50,{t:'不確定'})+mp('D',405,50,{t:'寵物'})),
-   b:['點右邊的人物按鈕，人物就會出現在畫布上。','<b>點一下人物</b>，可以在右邊填姓名、年齡、備註，也能勾選個案、已歿、身心障礙（右半塗黑）、藥酒癮（下半塗黑）。','文字可以調整<b>字級</b>和<b>顏色</b>。','直接<b>拖曳</b>可以移動人物。']},
+   b:['點右邊的人物按鈕，人物就會出現在畫布上。','<b>點一下人物</b>，可以在右邊填姓名、年齡、備註，也能勾選個案、已歿、身心障礙（右半塗黑）、藥酒癮（下半塗黑）、慢性病（左上塗黑）。','文字可以調整<b>字級</b>和<b>顏色</b>。','直接<b>拖曳</b>可以移動人物。']},
   {t:'建立家庭關係',pic:SV(mp('M',110,62,{c:1})+`<rect x="91" y="43" width="38" height="38" rx="4" fill="none" stroke="#0d7680" stroke-width="1.4" stroke-dasharray="4 3"/>`+`<polygon points="110,24 116,35 104,35" fill="#0d7680" transform="rotate(0 110 30)"/>`+`<polygon points="142,56 148,67 136,67" fill="#0d7680" transform="rotate(90 142 62)"/>`+`<polygon points="78,56 84,67 72,67" fill="#0d7680" transform="rotate(-90 78 62)"/>`+`<polygon points="110,90 116,101 104,101" fill="#0d7680" transform="rotate(180 110 96)"/>`+`<circle cx="138" cy="34" r="8" fill="#d0342c"/>`+T(138,38.5,'×',13,'#fff')+`<rect x="160" y="14" width="180" height="98" rx="10" fill="#fff" stroke="#cfcdc6"/>`+T(172,32,'另一半',11,'#6a6a6e','start')+tagBtn(170,38,'結婚（女）')+tagBtn(256,38,'同居（女）')+T(172,80,'兄弟姊妹',11,'#6a6a6e','start')+tagBtn(170,84,'加弟弟')+tagBtn(232,84,'加妹妹')),
    b:['<b>點一下人物</b>，旁邊會出現<b>小三角形</b>，會有選項。','▲ 加父母　◀ 哥哥姊姊、另一半　▶ 弟弟妹妹、另一半　▼ 加子女','人物右上角的<b>紅色叉叉</b>可以刪除這個人。']},
   {t:'加子女、改婚姻關係',pic:SV(mp('M',150,30)+mp('F',290,30)+`<path d="M150 43V60H290V43" fill="none" stroke="#0d7680" stroke-width="5" opacity=".3"/>`+L('M150 43V60H290V43')+L('M220 60V82M180 82H260')+L('M180 82V96M260 82V96')+mp('M',180,109)+mp('F',260,109)+T(360,64,'點這條線',13,'#0d7680','start')),
-   b:['<b>點夫妻之間的線</b>：加子女（含雙胞胎、三胞胎），或改成結婚、同居、離婚。','另一方不清楚時，選「<b>生男／生女（父或母不詳）</b>」，不詳的一方畫成三角形。','<b>收養、寄養</b>：點孩子，在右邊「和父母的關係」修改。']},
+   b:['<b>點夫妻之間的線</b>：加子女（含雙胞胎、三胞胎），或改成結婚、同居、分居（一撇）、離婚（兩撇）、分手（同居線打叉）。','另一方不清楚時，選「<b>生男／生女（父或母不詳）</b>」，不詳的一方畫成三角形。','<b>收養、寄養</b>：點孩子，在右邊「和父母的關係」修改。']},
   {t:'畫同住框',pic:SV(`<ellipse cx="200" cy="74" rx="120" ry="46" fill="none" stroke="#1d1d1f" stroke-width="1.6"/>`+T(335,30,'同住',15,'#333','start')+mp('M',150,56)+mp('F',250,56)+L('M150 69V80H250V69')+mp('M',200,100,{c:1})+L('M200 80V87')),
    b:['按「<b>同住框</b>」，點選同住的人，再按「<b>確認</b>」。','移動人物時框會自動調整，拖動框時框內的人會一起移動。','點框可以改文字和顏色。']},
   {t:'關係線',pic:SV(mp('M',70,40)+mp('F',250,40)+RL('conflict',[[90,40],[230,40]])+T(160,24,'家內：衝突',12,'#555')+mp('M',70,100,{c:1})+`<ellipse cx="340" cy="100" rx="46" ry="20" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(340,105,'學校',13,'#1d1d1f')+RL('eco_strong',[[90,100],[292,100]],'both')+T(190,86,'外部：強烈關係',12,'#555')),
    b:['「<b>關係線（家內）</b>」：選類型，依序點兩個人，可以連續畫，按「完成」結束。','「<b>外部系統</b>」可新增橢圓框，再用「<b>關係線（外部系統）</b>」畫生態圖的線，可選單向或雙向箭頭。','點線可以改類型或刪除。']},
   {t:'移動與排版',pic:SV(mp('M',130,35)+mp('F',270,35)+L('M130 48V62H270V48')+L('M200 62V78')+mp('F',200,92)+T(330,96,'↔ 左右拖',13,'#0d7680','start')+T(330,40,'↕ 整輩一起',13,'#0d7680','start')),
-   b:['左右拖人物時，<b>配偶和孩子會一起移動</b>；上下拖時，同一輩整排一起移動。','放開後會自動排開重疊的人。','拖空白處可以移動畫布，用滾輪或兩指縮放，按「置中」看全圖，做錯了按「復原」。']},
+   b:['左右拖人物時，<b>配偶和孩子會一起移動</b>；上下拖時，同一輩整排一起移動。','放開後會自動排開重疊的人。','想自己擺位置時，打開上方「<b>自由移動</b>」：拖誰只動誰，可以任意擺放（可能出現折線）；再按一次「自由移動」就回到自動排版，整張圖會重新排整齊。','拖空白處可以移動畫布，用滾輪或兩指縮放，按「置中」看全圖，做錯了按「復原」。']},
   {t:'匯出與存檔',pic:SV(`<rect x="80" y="18" width="70" height="94" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(115,72,'PDF',16,'#c62828')+`<rect x="185" y="18" width="70" height="94" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(220,72,'JPG',16,'#1565c0')+`<rect x="290" y="18" width="70" height="94" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(325,72,'存檔',15,'#2e7d32')),
    b:['填好標題、日期後，可以匯出 <b>PDF、JPG、PNG</b>，也可以附上圖例。','按「<b>存成檔案</b>」，之後可以用「開啟檔案」繼續編輯。']},
   {t:'有問題歡迎回饋',pic:SV(tagBtn(120,52,'新手教學',1)+tagBtn(205,52,'問題回饋')+tagBtn(290,52,'更新紀錄')),
@@ -1606,9 +1635,11 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
  send.addEventListener('click',e=>{if(!ta.value.trim()){e.preventDefault();return}done.hidden=false;setTimeout(()=>{ta.value='';upd()},400)});
 }
 /* ---------- changelog ---------- */
-const VERSION='V5.6';
+const VERSION='V5.8';
 const getSeen=()=>{let s=null;try{s=localStorage.getItem('genogram-seen-version')}catch(e){}return({V1:'V5.1',V2:'V5.2'})[s]||s};
 const CHANGELOG=[
+ {v:'V5.8',d:'2026/12/10',items:[['新增','慢性病符號（左上塗黑），可和身障（右半）、藥酒癮（下半）同時勾選'],['調整','個案同時勾選身障、藥酒癮、慢性病而整個塗黑時，灰底會往外擴，仍看得出是個案'],['新增','夫妻關係新增「分居」（一撇）和「分手」（同居線打叉）'],['修正','自由移動時拖曳看得到移動過程'],['調整','手機上按同住框、關係線時，提示列移到畫布下方並縮小；若會擋到人物，畫面會自動縮放讓整個家都露出來']]},
+ {v:'V5.7',d:'2026/12/10',items:[['新增','畫布上方新增「自由移動」開關：打開後拖誰只動誰，可以上下左右任意擺放，不會帶動配偶、子女或同輩（可能出現折線）'],['新增','再按一次「自由移動」即關閉，整張圖會依自動規則重新排整齊']]},
  {v:'V5.6',d:'2026/12/08',items:[['新增','子女可以設定為收養（親子線虛線）或寄養（點線），點孩子後在右邊「和父母的關係」修改'],['新增','藥酒癮符號（下半塗黑），可和身心障礙（右半塗黑）同時勾選'],['調整','圖例會一併列出收養、寄養與藥酒癮'],['修正','某些婚姻線排列（例如不詳的人再結婚）會讓畫面卡住、出現錯誤的問題'],['修正','畫面縮小時，小三角形、紅色叉叉和選單互相擋住、點不到的問題'],['調整','人物左右兩側都有三角形：左邊加哥哥／姊姊（年長），右邊加弟弟／妹妹（年幼）'],['調整','同居的虛線，左右兩邊的虛線樣式對稱一致'],['調整','拿掉「關係不詳」選項（和同居畫法相同，容易混淆）；父或母不詳的孩子改用同居的虛線連接'],['調整','人物下方三角形改名「加子女」，只留生男、生女、生男／生女（父或母不詳），選項更精簡'],['調整','新手教學精簡為 9 頁，文字更簡短好讀'],['新增','結婚、同居都能選擇對方是男或女：結婚（男）、結婚（女）、同居（男）、同居（女），可以畫同性伴侶']]},
  {v:'V5.5',d:'2026/12/08',items:[['新增','點人物可以直接「生男／生女（母不詳）」或「（父不詳）」，不詳的一方畫成三角形'],['修正','夾在夫妻中間的兄弟姊妹結婚時，順序維持不變，外圍夫妻的連線會自動畫低一點，不會和裡面的夫妻線重疊'],['調整','同一個人再次結婚時，新配偶排在前一任的外側，第二次、第三次結婚的連線依序畫低一點，比較清楚'],['修正','有多段婚姻時拖動子女，配偶跑到另一側（女生跑到男生左邊）的問題'],['新增','選取人物後旁邊出現小三角形：上方加父母、側邊（男右女左）結婚／同居與加兄弟姊妹、下方生男／生女，還沒有另一半時會自動補上；點人物不再跳出大選單，右上角的紅色叉叉可以刪除'],['新增','匯出 PDF／JPG／PNG 時自動附上圖例，只列出圖上用到的符號和線條，可在匯出區取消勾選']]},
  {v:'V5.4',d:'2026/12/08',items:[['修正','雙方都加了父母後再移動人物，兩對父母可能重疊或交錯的問題'],['調整','拖動人物時不會越過自己的配偶，維持男左女右'],['修正','兄弟姊妹結婚、或拖動孫輩之後，親子線偶爾出現折線的問題'],['調整','結婚不改變兄弟姊妹順序；幫嫁娶進來的配偶加父母時，男方往左、女方往右移出去建立他的家庭，兩邊家族不再交錯']]},
