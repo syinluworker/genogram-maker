@@ -959,7 +959,7 @@ function tidyCore(fixed){
    const ids=new Set(r.map(p=>p.id)),gid=new Map(r.map(p=>[p.id,p.id])),fd=x=>{while(gid.get(x)!==x)x=gid.get(x);return x};
    st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||!ids.has(a.id)||!ids.has(b.id)||a.x<b.x)return;
     if(fp(a)&&!fp(b)){b.x=a.x+MIN;moved.add(b.id)}else{a.x=b.x-MIN;moved.add(a.id)}});
-   {const rid=new Set(r.map(p=>p.id)),grs=[];
+   if(!noInter){const rid=new Set(r.map(p=>p.id)),grs=[];
     st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b)return;const m=st.kids.filter(k=>k.u===u.id&&rid.has(k.p)).map(k=>P(k.p));if(m.length)grs.push({mid:(a.x+b.x)/2,m})});
     grs.sort((a,b)=>a.mid-b.mid);
     const mar=o=>spousesOf(o.id).some(w=>rid.has(w));
@@ -995,7 +995,17 @@ function refreshFrames(only){
  st.houses=st.houses.filter(o=>{if(!o.auto||!o.members)return true;o.members=o.members.filter(id=>P(id));return o.members.length>0});
  st.houses.forEach(o=>{if(!o.auto||!o.members)return;if(only&&!o.members.some(id=>only.has(id)))return;const pts=frameAround(o.members.map(P));if(pts){o.pts=pts;o.shape='free'}});
 }
-function commit(){if(!st.free){alignGen();tidy(tidyFixed||[])}tidyFixed=null;refreshFrames();hist=hist.slice(0,hi+1);hist.push(JSON.stringify(st));if(hist.length>150)hist.shift();hi=hist.length-1;try{localStorage.setItem(KEY,hist[hi])}catch(e){}}
+function fixSibOrder(){
+ let prev;try{prev=hi>=0&&hist[hi]?JSON.parse(hist[hi]):null}catch(e){prev=null}if(!prev)return false;
+ const px=new Map(prev.people.map(p=>[p.id,p.x])),groups=new Map();
+ st.kids.forEach(k=>{const p=P(k.p);if(!p||!px.has(p.id))return;if(!groups.has(k.u))groups.set(k.u,[]);groups.get(k.u).push(p)});
+ let ch=false;
+ groups.forEach(m=>{if(m.length<2)return;const rows=new Map();m.forEach(p=>{const r=Math.round(p.y/60);if(!rows.has(r))rows.set(r,[]);rows.get(r).push(p)});
+  rows.forEach(g=>{if(g.length<2)return;const want=[...g].sort((a,b)=>px.get(a.id)-px.get(b.id)),now=[...g].sort((a,b)=>a.x-b.x);
+   if(want.every((p,i)=>p===now[i]))return;ch=true;const slots=now.map(p=>p.x),dl=want.map((p,i)=>slots[i]-p.x);
+   want.forEach((p,i)=>{const d=dl[i];if(!d)return;const ids=new Set([p.id]);spousesOf(p.id).forEach(w=>{const z=P(w);if(z&&Math.abs(z.y-p.y)<70&&!g.includes(z))ids.add(w)});shiftIds(descend([...ids]),d)})})});
+ return ch}
+function commit(){if(!st.free){alignGen();const dragged=!!tidyFixed;tidy(tidyFixed||[]);if(!dragged){noInter=true;try{for(let i=0;i<4&&fixSibOrder();i++){alignGen();tidy([])}}finally{noInter=false}}}tidyFixed=null;refreshFrames();hist=hist.slice(0,hi+1);hist.push(JSON.stringify(st));if(hist.length>150)hist.shift();hi=hist.length-1;try{localStorage.setItem(KEY,hist[hi])}catch(e){}}
 function restore(){st=JSON.parse(hist[hi]);sel.clear();hover=null;syncMeta();render();renderProps();try{localStorage.setItem(KEY,hist[hi])}catch(e){}}
 const undo=()=>{if(hi>0){hi--;restore()}},redo=()=>{if(hi<hist.length-1){hi++;restore()}};
 function syncMeta(){$('#iTitle').value=st.title||'';$('#iDate').value=st.date||'';$('#iLegend').checked=!st.noLegend;syncFree()}
@@ -1091,7 +1101,7 @@ function relayout(uid,anchorId){
 function pushRow(grp,rowY,fresh){
  const rowG=st.people.filter(o=>grp.has(o.id)&&Math.abs(o.y-rowY)<70),L=Math.min(...rowG.map(o=>o.x)),R=Math.max(...rowG.map(o=>o.x)),C=(L+R)/2;
  const others=st.people.filter(o=>!grp.has(o.id)&&Math.abs(o.y-rowY)<70);
- const side=o=>{if(rowG.some(g=>spousesOf(g.id).includes(o.id)))return 0;for(const g of rowG)for(const z of spousesOf(g.id).map(P)){if(!z||Math.abs(z.y-rowY)>=70)continue;if((o.x-g.x)*(o.x-z.x)<0)if(fresh&&!spousesOf(o.id).some(w=>{const q=P(w);return q&&Math.abs(q.y-rowY)<70}))return o.x<fresh.x?-1:1;return grp.has(z.id)?(spousesOf(o.id).some(w=>{const q=P(w);return q&&Math.abs(q.y-rowY)<70})?(o.x<C?-1:1):0):z.x<C?-1:1}return o.x<C?-1:1};
+ const side=o=>{if(rowG.some(g=>spousesOf(g.id).includes(o.id)))return 0;for(const g of rowG)for(const z of spousesOf(g.id).map(P)){if(!z||Math.abs(z.y-rowY)>=70)continue;if((o.x-g.x)*(o.x-z.x)<0){if(fresh&&!spousesOf(o.id).some(w=>{const q=P(w);return q&&Math.abs(q.y-rowY)<70}))return o.x<fresh.x?-1:1;return grp.has(z.id)?(spousesOf(o.id).some(w=>{const q=P(w);return q&&Math.abs(q.y-rowY)<70})?(o.x<C?-1:1):0):z.x<C?-1:1}}return o.x<C?-1:1};
  const left=others.filter(o=>side(o)<0),right=others.filter(o=>side(o)>0);
  const pushSet=list=>{const s=descend(list.map(o=>o.id));grp.forEach(id=>s.delete(id));return s};
  if(left.length){const d=(L-100)-Math.max(...left.map(o=>o.x));if(d<0)shiftIds(pushSet(left),d)}
@@ -1199,7 +1209,7 @@ function showMenu(){
  if(left!=null&&l+mw>sw-6)l=view.x+left*view.k-mw;
  menu.style.left=Math.max(6,Math.min(sw-mw-6,l))+'px';menu.style.top=Math.max(52,Math.min(sh-mh-6,t))+'px';
 }
-let menuArmed=false,triK=null,triLeft=false,panGuard=false;const tris=$('#tris');
+let noInter=false,menuArmed=false,triK=null,triLeft=false,panGuard=false;const tris=$('#tris');
 const placeX=o=>{const b=tris.querySelector('.delx');b.hidden=false;const k=view.k,d=Math.max(H*k,8)+20;b.style.left=(view.x+o.x*k+d)+'px';b.style.top=(view.y+o.y*k-d)+'px'};
 tris.querySelector('.delx').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();const id=hover;if(id&&get(id)){triK=null;act(id,'del')}});
 tris.addEventListener('pointerenter',e=>{const b=e.target.closest&&e.target.closest('.tri');if(b&&e.pointerType==='mouse'){triK={id:hover,k:b.dataset.k};menuArmed=false;showMenu()}},true);
@@ -1638,7 +1648,7 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
 const VERSION='V5.8';
 const getSeen=()=>{let s=null;try{s=localStorage.getItem('genogram-seen-version')}catch(e){}return({V1:'V5.1',V2:'V5.2'})[s]||s};
 const CHANGELOG=[
- {v:'V5.8',d:'2026/12/10',items:[['新增','慢性病符號（左上塗黑），可和身障（右半）、藥酒癮（下半）同時勾選'],['調整','個案同時勾選身障、藥酒癮、慢性病而整個塗黑時，灰底會往外擴，仍看得出是個案'],['新增','夫妻關係新增「分居」（一撇）和「分手」（同居線打叉）'],['修正','自由移動時拖曳看得到移動過程'],['調整','手機上按同住框、關係線時，提示列移到畫布下方並縮小；若會擋到人物，畫面會自動縮放讓整個家都露出來']]},
+ {v:'V5.8',d:'2026/12/10',items:[['新增','慢性病符號（左上塗黑），可和身障（右半）、藥酒癮（下半）同時勾選'],['調整','個案同時勾選身障、藥酒癮、慢性病而整個塗黑時，灰底會往外擴，仍看得出是個案'],['新增','夫妻關係新增「分居」（一撇）和「分手」（同居線打叉）'],['修正','自由移動時拖曳看得到移動過程'],['修正','兄弟姊妹再婚（第二次結婚）時，手足次序會跑掉的問題；現在任何新增動作都會維持手足次序，只會把旁邊的人往外推'],['調整','手機上按同住框、關係線時，提示列移到畫布下方並縮小；若會擋到人物，畫面會自動縮放讓整個家都露出來']]},
  {v:'V5.7',d:'2026/12/10',items:[['新增','畫布上方新增「自由移動」開關：打開後拖誰只動誰，可以上下左右任意擺放，不會帶動配偶、子女或同輩（可能出現折線）'],['新增','再按一次「自由移動」即關閉，整張圖會依自動規則重新排整齊']]},
  {v:'V5.6',d:'2026/12/08',items:[['新增','子女可以設定為收養（親子線虛線）或寄養（點線），點孩子後在右邊「和父母的關係」修改'],['新增','藥酒癮符號（下半塗黑），可和身心障礙（右半塗黑）同時勾選'],['調整','圖例會一併列出收養、寄養與藥酒癮'],['修正','某些婚姻線排列（例如不詳的人再結婚）會讓畫面卡住、出現錯誤的問題'],['修正','畫面縮小時，小三角形、紅色叉叉和選單互相擋住、點不到的問題'],['調整','人物左右兩側都有三角形：左邊加哥哥／姊姊（年長），右邊加弟弟／妹妹（年幼）'],['調整','同居的虛線，左右兩邊的虛線樣式對稱一致'],['調整','拿掉「關係不詳」選項（和同居畫法相同，容易混淆）；父或母不詳的孩子改用同居的虛線連接'],['調整','人物下方三角形改名「加子女」，只留生男、生女、生男／生女（父或母不詳），選項更精簡'],['調整','新手教學精簡為 9 頁，文字更簡短好讀'],['新增','結婚、同居都能選擇對方是男或女：結婚（男）、結婚（女）、同居（男）、同居（女），可以畫同性伴侶']]},
  {v:'V5.5',d:'2026/12/08',items:[['新增','點人物可以直接「生男／生女（母不詳）」或「（父不詳）」，不詳的一方畫成三角形'],['修正','夾在夫妻中間的兄弟姊妹結婚時，順序維持不變，外圍夫妻的連線會自動畫低一點，不會和裡面的夫妻線重疊'],['調整','同一個人再次結婚時，新配偶排在前一任的外側，第二次、第三次結婚的連線依序畫低一點，比較清楚'],['修正','有多段婚姻時拖動子女，配偶跑到另一側（女生跑到男生左邊）的問題'],['新增','選取人物後旁邊出現小三角形：上方加父母、側邊（男右女左）結婚／同居與加兄弟姊妹、下方生男／生女，還沒有另一半時會自動補上；點人物不再跳出大選單，右上角的紅色叉叉可以刪除'],['新增','匯出 PDF／JPG／PNG 時自動附上圖例，只列出圖上用到的符號和線條，可在匯出區取消勾選']]},
