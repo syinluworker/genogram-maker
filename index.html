@@ -784,7 +784,7 @@ function setShape(h,s){
  h.shape=s;
 }
 function houseSVG(h,ex){
- const b=hb(h),fc=col(h.color,INK);let o=houseShape(h,`fill="none" stroke="${fc}" stroke-width="${h.color?1.8:1.4}"`);
+ const b=hb(h),fc=col(h.color,INK);let o=houseShape(h,`fill="none" stroke="${fc}" stroke-width="${h.color?1.8:1.4}"${h.dash?' stroke-dasharray="8 5"':''}`);
 
  if(ex)return o;const s=sel.has(h.id);
  if(mode==='rel'&&relFrom===h.id)o+=houseShape(h,`fill="none" stroke="${ACC}" stroke-width="3"`);
@@ -1488,7 +1488,7 @@ function renderProps(){
  else if(id[0]==='r'){const eco=o.type.startsWith('eco_');props.innerHTML=`<label>${eco?'外部系統':'家內'}關係線類型<select data-f="type">${Object.entries(eco?ETYPES:RTYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>`+
   (eco?`<label>箭頭方向<select data-f="dir"><option value="both">雙向</option><option value="ab">指向 ${esc(nodeName(o.b))}</option><option value="ba">指向 ${esc(nodeName(o.a))}</option></select></label>`:'')+swatch('color','線的顏色')+`<button data-pa="del" class="danger">刪除關係線</button>`}
  else if(id[0]==='u')props.innerHTML=`<label>關係<select data-f="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}${o.type==='unk'?'<option value="unk">關係不詳（舊資料）</option>':''}</select></label><button data-pa="del" class="danger">刪除關係線</button>`;
- else if(id[0]==='h')props.innerHTML=`<label>框的標示文字<input data-f="label" placeholder="如：同住、生活圈"></label>${sizeSel('labelSize','文字字級',17)}${swatch('color','框線顏色')}${swatch('labelColor','文字顏色')}<label class="chk"><input type="checkbox" data-f="smooth">線條圓滑</label><p class="hint">${o.auto?`會自動跟著框內 ${o.members.length} 人調整。拖動框時，框內的人會一起移動；手動拖白色圓點改形狀後，就改成固定形狀。`:'目前是固定形狀，移動人物時不會自動調整。按下方按鈕重新選人，就會恢復自動調整。'}</p><button data-pa="repick" style="margin-bottom:8px">重新選同住的人</button><button data-pa="del" class="danger">刪除框</button>`;
+ else if(id[0]==='h')props.innerHTML=`<label>框的標示文字<input data-f="label" placeholder="如：同住、生活圈"></label>${sizeSel('labelSize','文字字級',17)}${swatch('color','框線顏色')}${swatch('labelColor','文字顏色')}<label class="chk"><input type="checkbox" data-f="smooth">線條圓滑</label><label class="chk"><input type="checkbox" data-f="dash">虛線</label><p class="hint">${o.auto?`會自動跟著框內 ${o.members.length} 人調整。拖動框時，框內的人會一起移動；手動拖白色圓點改形狀後，就改成固定形狀。`:'目前是固定形狀，移動人物時不會自動調整。按下方按鈕重新選人，就會恢復自動調整。'}</p><button data-pa="repick" style="margin-bottom:8px">重新選同住的人</button><button data-pa="del" class="danger">刪除框</button>`;
  else props.innerHTML=`<label>文字<textarea data-f="text"></textarea></label>${swatch('color','文字顏色')}${sizeSel('size','文字字級',14)}<button data-pa="del" class="danger">刪除文字</button>`;
  props.querySelectorAll('[data-f]').forEach(el=>{let v=el.dataset.f==='dir'?(o.dir||'both'):o[el.dataset.f];if(el.dataset.def&&(v==null||v===''))v=el.dataset.def;if(el.type==='color')el.value=v||'#333333';else if(el.type==='checkbox')el.checked=el.dataset.f==='smooth'?v!==false:!!v;else el.value=v??''});
  const hs=props.querySelector('[data-hs]');if(hs)hs.value=o.shape;
@@ -1529,7 +1529,7 @@ function legendItems(){
  const kl=(da)=>`<path d="M-16 -10H16M0 -10V12" fill="none" stroke="${INK}" stroke-width="1.6"/>`.replace('M0 -10V12','')+`<path d="M0 -10V12" stroke="${INK}" stroke-width="1.6" stroke-dasharray="${da}"/>`;
  if(st.kids.some(k=>k.kind==='adopt'))it.push([kl('7 4'),'收養']);
  if(st.kids.some(k=>k.kind==='foster'))it.push([kl('2 3.5'),'寄養']);
- if(st.houses.length)it.push([`<rect x="-20" y="-12" width="40" height="24" rx="12" fill="none" stroke="${INK}" stroke-width="1.4"/>`,'同住']);
+ if(st.houses.length)it.push([`<rect x="-20" y="-12" width="40" height="24" rx="12" fill="none" stroke="${INK}" stroke-width="1.4"${st.houses.every(h=>h.dash)?' stroke-dasharray="8 5"':''}/>`,'同住']);
  const rt=new Set(st.rels.map(r=>r.type));
  Object.entries(RTYPES).forEach(([k,v])=>{if(rt.has(k))it.push([relDraw(k,[[-22,0],[22,0]],'both'),v])});
  const eu=Object.keys(ETYPES).filter(k=>rt.has(k));
@@ -1612,7 +1612,7 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
   {t:'加子女、改婚姻關係',pic:SV(mp('M',150,30)+mp('F',290,30)+`<path d="M150 43V60H290V43" fill="none" stroke="#0d7680" stroke-width="5" opacity=".3"/>`+L('M150 43V60H290V43')+L('M220 60V82M180 82H260')+L('M180 82V96M260 82V96')+mp('M',180,109)+mp('F',260,109)+T(360,64,'點這條線',13,'#0d7680','start')),
    b:['<b>點夫妻之間的線</b>：加子女（含雙胞胎、三胞胎），或改成結婚、同居、分居（一撇）、離婚（兩撇）、分手（同居線打叉）。','另一方不清楚時，選「<b>生男／生女（父或母不詳）</b>」，不詳的一方畫成三角形。','<b>收養、寄養</b>：點孩子，在右邊「和父母的關係」修改。']},
   {t:'畫同住框',pic:SV(`<ellipse cx="200" cy="74" rx="120" ry="46" fill="none" stroke="#1d1d1f" stroke-width="1.6"/>`+T(335,30,'同住',15,'#333','start')+mp('M',150,56)+mp('F',250,56)+L('M150 69V80H250V69')+mp('M',200,100,{c:1})+L('M200 80V87')),
-   b:['按「<b>同住框</b>」，點選同住的人，再按「<b>確認</b>」。','移動人物時框會自動調整，拖動框時框內的人會一起移動。','點框可以改文字和顏色。']},
+   b:['按「<b>同住框</b>」，點選同住的人，再按「<b>確認</b>」。','移動人物時框會自動調整，拖動框時框內的人會一起移動。','點框可以改文字、顏色，也能改成虛線。']},
   {t:'關係線',pic:SV(mp('M',70,40)+mp('F',250,40)+RL('conflict',[[90,40],[230,40]])+T(160,24,'家內：衝突',12,'#555')+mp('M',70,100,{c:1})+`<ellipse cx="340" cy="100" rx="46" ry="20" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(340,105,'學校',13,'#1d1d1f')+RL('eco_strong',[[90,100],[292,100]],'both')+T(190,86,'外部：強烈關係',12,'#555')),
    b:['「<b>關係線（家內）</b>」：選類型，依序點兩個人，可以連續畫，按「完成」結束。','「<b>外部系統</b>」可新增橢圓框，再用「<b>關係線（外部系統）</b>」畫生態圖的線，可選單向或雙向箭頭。','點線可以改類型、顏色或刪除。']},
   {t:'移動與排版',pic:SV(mp('M',130,35)+mp('F',270,35)+L('M130 48V62H270V48')+L('M200 62V78')+mp('F',200,92)+T(330,96,'↔ 左右拖',13,'#0d7680','start')+T(330,40,'↕ 整輩一起',13,'#0d7680','start')),
@@ -1649,7 +1649,7 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
 const VERSION='V5.9';
 const getSeen=()=>{let s=null;try{s=localStorage.getItem('genogram-seen-version')}catch(e){}return({V1:'V5.1',V2:'V5.2'})[s]||s};
 const CHANGELOG=[
- {v:'V5.9',d:'2026/12/14',items:[['新增','家內關係線新增「關係疏離」（虛線）'],['新增','關係線（家內、外部系統）可以改顏色：點線後在右邊「線的顏色」選']]},
+ {v:'V5.9',d:'2026/12/14',items:[['新增','家內關係線新增「關係疏離」（虛線）'],['新增','關係線（家內、外部系統）可以改顏色：點線後在右邊「線的顏色」選'],['新增','同住框可以改成虛線：點框後在右邊勾選「虛線」']]},
  {v:'V5.8',d:'2026/12/10',items:[['新增','慢性病符號（左上塗黑），可和身障（右半）、藥酒癮（下半）同時勾選'],['調整','個案同時勾選身障、藥酒癮、慢性病而整個塗黑時，灰底會往外擴，仍看得出是個案'],['新增','夫妻關係新增「分居」（一撇）和「分手」（同居線打叉）'],['修正','自由移動時拖曳看得到移動過程'],['修正','兄弟姊妹再婚（第二次結婚）時，手足次序會跑掉的問題；現在任何新增動作都會維持手足次序，只會把旁邊的人往外推'],['調整','手機上按同住框、關係線時，提示列移到畫布下方並縮小；若會擋到人物，畫面會自動縮放讓整個家都露出來']]},
  {v:'V5.7',d:'2026/12/10',items:[['新增','畫布上方新增「自由移動」開關：打開後拖誰只動誰，可以上下左右任意擺放，不會帶動配偶、子女或同輩（可能出現折線）'],['新增','再按一次「自由移動」即關閉，整張圖會依自動規則重新排整齊']]},
  {v:'V5.6',d:'2026/12/08',items:[['新增','子女可以設定為收養（親子線虛線）或寄養（點線），點孩子後在右邊「和父母的關係」修改'],['新增','藥酒癮符號（下半塗黑），可和身心障礙（右半塗黑）同時勾選'],['調整','圖例會一併列出收養、寄養與藥酒癮'],['修正','某些婚姻線排列（例如不詳的人再結婚）會讓畫面卡住、出現錯誤的問題'],['修正','畫面縮小時，小三角形、紅色叉叉和選單互相擋住、點不到的問題'],['調整','人物左右兩側都有三角形：左邊加哥哥／姊姊（年長），右邊加弟弟／妹妹（年幼）'],['調整','同居的虛線，左右兩邊的虛線樣式對稱一致'],['調整','拿掉「關係不詳」選項（和同居畫法相同，容易混淆）；父或母不詳的孩子改用同居的虛線連接'],['調整','人物下方三角形改名「加子女」，只留生男、生女、生男／生女（父或母不詳），選項更精簡'],['調整','新手教學精簡為 9 頁，文字更簡短好讀'],['新增','結婚、同居都能選擇對方是男或女：結婚（男）、結婚（女）、同居（男）、同居（女），可以畫同性伴侶']]},
