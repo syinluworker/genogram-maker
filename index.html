@@ -606,6 +606,7 @@ button{touch-action:manipulation}
    <button class="primary" id="bPdf">匯出 PDF</button>
    <button class="primary" id="bJpg">匯出 JPG</button>
    <button id="bPng">匯出 PNG</button>
+   <button id="bDocx">匯出 Word</button>
    <button id="bSave">存成檔案</button>
    <button id="bOpen">開啟檔案</button>
    <button id="bClear" class="danger">清空畫布</button>
@@ -699,7 +700,7 @@ function nestDepth(u,a,b){const lo=Math.min(a.x,b.x),hi=Math.max(a.x,b.x);let d=
   if(w.a===u.a||w.a===u.b||w.b===u.a||w.b===u.b)continue;
   if(Math.min(c.x,e.x)>lo&&Math.max(c.x,e.x)<hi)d=Math.max(d,1+uLevel(w,c,e))}return d}
 function uLevel(u,a,b){if(_lvStack.has(u)||_lvStack.size>12)return 0;_lvStack.add(u);try{const i=st.unions.indexOf(u);let r=0;for(let j=0;j<i;j++){const w=st.unions[j];if(w.a===u.a||w.a===u.b||w.b===u.a||w.b===u.b){const c=P(w.a),e=P(w.b);if(c&&e&&Math.abs(c.y-a.y)<70&&Math.abs(e.y-a.y)<70)r=Math.max(r,1+uLevel(w,c,e))}}return Math.min(6,Math.max(r,nestDepth(u,a,b)))}finally{_lvStack.delete(u)}}
-function uGeom(u){const a=P(u.a),b=P(u.b);if(!a||!b)return null;return{a,b,ly:Math.max(...[a,b].map(p=>p.y+H+nameH(p)))+12+14*uLevel(u,a,b),mx:(a.x+b.x)/2}}
+function uGeom(u){const a=P(u.a),b=P(u.b);if(!a||!b)return null;return{a,b,ly:Math.max(...[a,b].map(p=>p.y+H+nameH(p)))+12+14*uLevel(u,a,b)+(u.dy||0),mx:(a.x+b.x)/2}}
 
 /* ---------- drawing ---------- */
 function halfRight(sex,x,y,h){
@@ -833,9 +834,12 @@ const col=(c,d)=>/^#[0-9a-f]{6}$/i.test(c||'')?c:d;
 const SW=['#333333','#c62828','#1565c0','#2e7d32','#ef6c00','#6a1b9a'];
 const swatch=(f,label)=>`<label>${label}</label><div class="sw">${SW.map(c=>`<button data-sw="${c}" data-swf="${f}" style="background:${c}" aria-label="顏色"></button>`).join('')}<input type="color" data-f="${f}" title="其他顏色"></div>`;
 function textSVG(t,ex){
- const ls=String(t.text||'').split('\n'),fs=t.size||14;
- const o=`<text x="${t.x}" y="${t.y}" font-size="${fs}" fill="${col(t.color,INK)}">${ls.map((l,i)=>`<tspan x="${t.x}" dy="${i?fs*1.3:0}">${esc(l)||' '}</tspan>`).join('')}</text>`;
- if(ex)return o;const w=Math.max(...ls.map(wlen))*fs+8,hh=ls.length*fs*1.3+6;
+ const ls=String(t.text||'').split('\n'),fs=t.size||14,al=t.align||'left',W=Math.max(...ls.map(wlen))*fs,c=col(t.color,INK);
+ const tx=al==='center'?t.x+W/2:al==='right'?t.x+W:t.x,anc=al==='center'?'middle':al==='right'?'end':'start';
+ const hh=ls.length*fs*1.3+6;
+ const fr=t.frame&&t.frame!=='none'?`<rect x="${t.x-8}" y="${t.y-fs-5}" width="${W+16}" height="${hh+8}" rx="4" fill="#fff" stroke="${c}" stroke-width="1.4"${t.frame==='dash'?' stroke-dasharray="6 4"':''}/>`:'';
+ const o=fr+`<text x="${tx}" y="${t.y}" font-size="${fs}" fill="${c}" text-anchor="${anc}">${ls.map((l,i)=>`<tspan x="${tx}" dy="${i?fs*1.3:0}">${esc(l)||' '}</tspan>`).join('')}</text>`;
+ if(ex)return o;const w=W+8;
  return `<g data-id="${t.id}" style="cursor:move"><rect x="${t.x-4}" y="${t.y-fs}" width="${w}" height="${hh}" fill="transparent"${sel.has(t.id)?` stroke="${ACC}" stroke-dasharray="4 3"`:''}/>${o}</g>`;
 }
 function relDraw(type,P,dir,col){const K=col||INK;const hasE=dir!=='ba',hasS=dir!=='ab';
@@ -1250,7 +1254,8 @@ svg.addEventListener('pointerdown',e=>{
   const id=t.dataset.id,o=get(id);
   if(t.dataset.rs)drag={type:'rs',o,s:pt,w:o.w,h:o.h};
   else if(t.dataset.vi!=null)drag={type:'vtx',o,i:+t.dataset.vi};
-  else if(id[0]==='u'||id[0]==='r'){sel=new Set([id]);hover=id;renderProps();render();return}
+  else if(id[0]==='u'){sel=new Set([id]);hover=id;renderProps();render();drag={type:'uline',o,s:pt,dy:o.dy||0,moved:false};return}
+  else if(id[0]==='r'){sel=new Set([id]);hover=id;renderProps();render();return}
   else{
    if(e.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else if(!sel.has(id))sel=new Set([id]);
    const mv=new Set();[...sel].forEach(i=>{const o=get(i);if(o&&o.pts&&o.auto&&o.members&&o.members.length)o.members.forEach(m=>mv.add(m));else mv.add(i)});
@@ -1274,6 +1279,7 @@ svg.addEventListener('pointermove',e=>{
   view={k,x:mx-(drag.m0.x-v.x)*k/v.k,y:my-(drag.m0.y-v.y)*k/v.k};render();return}
  if(mode==='poly'){if(poly.length){const pt=wpt(e);polyCur=[pt.x,pt.y];render()}return}
  if(!drag)return;const pt=wpt(e),d=drag;
+ if(d.type==='uline'){const dy=pt.y-d.s.y;if(!d.moved&&Math.abs(dy)*view.k>(e.pointerType==='mouse'?4:12)){d.moved=true;hover=null}if(d.moved){d.o.dy=Math.max(0,Math.min(240,Math.round((d.dy+dy)/2)*2));if(!d.o.dy)delete d.o.dy;render()}return}
  if(d.type==='move'){const dx=pt.x-d.s.x,dy=pt.y-d.s.y;if(!d.moved&&Math.hypot(dx,dy)*view.k>(e.pointerType==='mouse'?4:12))d.moved=true;if(d.moved){const sx=snap(dx),sy=snap(dy);d.items.forEach(i=>{if(i.pts){i.o.pts=i.pts.map(p=>[p[0]+sx,p[1]+sy])}else{i.o.x=snap(i.x+dx);if(!d.lk.has(i.o.id))i.o.y=snap(i.y+dy)}});if(st.free){if(d.selP.size)refreshFrames(d.selP);render();return}d.rows.forEach(r=>{r.o.y=snap(r.y+dy)});st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||Math.abs(a.y-b.y)>=60)return;const ia=d.selP.has(a.id),ib=d.selP.has(b.id);if(ia===ib)return;if(ia&&a.x>b.x-MIN)a.x=b.x-MIN;if(ib&&b.x<a.x+MIN)b.x=a.x+MIN});st.people.forEach(p=>{if(!d.selP.has(p.id)&&d.ox.has(p.id))p.x=d.ox.get(p.id)});solve(d.selP);st.unions.forEach(u=>{const a=P(u.a),b=P(u.b);if(!a||!b||Math.abs(a.y-b.y)>=60||a.x<b.x)return;if(!d.selP.has(b.id))b.x=a.x+MIN;else if(!d.selP.has(a.id))a.x=b.x-MIN});
   if(d.selP.size){const mv=new Set(st.people.filter(p=>p.x!==d.ox.get(p.id)||d.selP.has(p.id)).map(p=>p.id));refreshFrames(mv)}}}
  else if(d.type==='vtx'){d.o.pts[d.i]=[snap(pt.x),snap(pt.y)];d.o.auto=false;d.o.manual=true;d.moved=true}
@@ -1287,7 +1293,8 @@ function endDrag(){
  if(!drag)return;const d=drag;drag=null;
  if(d.type==='move'&&!d.moved&&!d.shift&&sel.size===1)hover=[...sel][0];
  if(d.type==='move'&&d.moved)tidyFixed=[...d.selP];
- if((d.type==='move'&&d.moved)||d.type==='rs'||(d.type==='vtx'&&d.moved))commit();
+ if(d.type==='uline'&&!d.moved)hover=d.o.id;
+ if((d.type==='move'&&d.moved)||d.type==='rs'||(d.type==='vtx'&&d.moved)||(d.type==='uline'&&d.moved))commit();
  if(d.type==='free'){const k=[d.pts[0]];d.pts.forEach(p=>{const l=k[k.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>=45)k.push(p)});
   if(k.length>2&&Math.hypot(k[k.length-1][0]-k[0][0],k[k.length-1][1]-k[0][1])<20)k.pop();
   if(k.length>=3){const h={id:nid('h'),shape:'free',smooth:true,pts:k.map(p=>[Math.round(p[0]),Math.round(p[1])]),label:'同住'};st.houses.push(h);sel=new Set([h.id]);commit()}else toast('框畫得太小了，再拖大一點');setMode('select')}
@@ -1487,16 +1494,16 @@ function renderProps(){
  else if(id[0]==='s')props.innerHTML=`<label>外部系統名稱（可按 Enter 換行）<textarea data-f="text" rows="2" placeholder="如：教會、學校、醫院、社福團體"></textarea></label>${sizeSel('size','文字字級',14)}<p class="hint">可以用「關係線」把家人或同住框連到這個外部系統。</p><button data-pa="del" class="danger">刪除外部系統</button>`;
  else if(id[0]==='r'){const eco=o.type.startsWith('eco_');props.innerHTML=`<label>${eco?'外部系統':'家內'}關係線類型<select data-f="type">${Object.entries(eco?ETYPES:RTYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>`+
   (eco?`<label>箭頭方向<select data-f="dir"><option value="both">雙向</option><option value="ab">指向 ${esc(nodeName(o.b))}</option><option value="ba">指向 ${esc(nodeName(o.a))}</option></select></label>`:'')+swatch('color','線的顏色')+`<button data-pa="del" class="danger">刪除關係線</button>`}
- else if(id[0]==='u')props.innerHTML=`<label>關係<select data-f="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}${o.type==='unk'?'<option value="unk">關係不詳（舊資料）</option>':''}</select></label><button data-pa="del" class="danger">刪除關係線</button>`;
+ else if(id[0]==='u')props.innerHTML=`<label>關係<select data-f="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}${o.type==='unk'?'<option value="unk">關係不詳（舊資料）</option>':''}</select></label><p class="hint">上下拖這條線可以調整高度，避免和其他婚姻線重疊。</p>${o.dy?'<button data-pa="udy">線的高度恢復預設</button>':''}<button data-pa="del" class="danger">刪除關係線</button>`;
  else if(id[0]==='h')props.innerHTML=`<label>框的標示文字<input data-f="label" placeholder="如：同住、生活圈"></label>${sizeSel('labelSize','文字字級',17)}${swatch('color','框線顏色')}${swatch('labelColor','文字顏色')}<label class="chk"><input type="checkbox" data-f="smooth">線條圓滑</label><label class="chk"><input type="checkbox" data-f="dash">虛線</label><p class="hint">${o.auto?`會自動跟著框內 ${o.members.length} 人調整。拖動框時，框內的人會一起移動；手動拖白色圓點改形狀後，就改成固定形狀。`:'目前是固定形狀，移動人物時不會自動調整。按下方按鈕重新選人，就會恢復自動調整。'}</p><button data-pa="repick" style="margin-bottom:8px">重新選同住的人</button><button data-pa="del" class="danger">刪除框</button>`;
- else props.innerHTML=`<label>文字<textarea data-f="text"></textarea></label>${swatch('color','文字顏色')}${sizeSel('size','文字字級',14)}<button data-pa="del" class="danger">刪除文字</button>`;
+ else props.innerHTML=`<label>文字<textarea data-f="text"></textarea></label>${swatch('color','文字顏色')}${sizeSel('size','文字字級',14)}<div class="row2"><label>對齊<select data-f="align" data-def="left"><option value="left">靠左</option><option value="center">置中</option><option value="right">靠右</option></select></label><label>外框線<select data-f="frame" data-def="none"><option value="none">無框線</option><option value="solid">實線</option><option value="dash">虛線</option></select></label></div><button data-pa="del" class="danger">刪除文字</button>`;
  props.querySelectorAll('[data-f]').forEach(el=>{let v=el.dataset.f==='dir'?(o.dir||'both'):o[el.dataset.f];if(el.dataset.def&&(v==null||v===''))v=el.dataset.def;if(el.type==='color')el.value=v||'#333333';else if(el.type==='checkbox')el.checked=el.dataset.f==='smooth'?v!==false:!!v;else el.value=v??''});
  const hs=props.querySelector('[data-hs]');if(hs)hs.value=o.shape;
  const kk=props.querySelector('[data-kk]');if(kk){const k=parentK(o);kk.value=(k&&k.kind)||''}
 }
 props.addEventListener('input',e=>{const f=e.target.dataset.f,o=get([...sel][0]);if(!f||!o)return;o[f]=e.target.type==='checkbox'?e.target.checked:e.target.dataset.num?+e.target.value:e.target.value;render()});
 props.addEventListener('change',e=>{if(e.target.dataset.kk!==undefined){const k=parentK(get([...sel][0]));if(k){if(e.target.value)k.kind=e.target.value;else delete k.kind}commit();render();return}if(e.target.dataset.hs){setShape(get([...sel][0]),e.target.value);commit();render();renderProps()}else if(e.target.dataset.f)commit()});
-props.addEventListener('click',e=>{if(e.target.dataset.pa==='repick'){const o=get([...sel][0]);if(!o)return;const mem=o.members&&o.members.length?o.members:st.people.filter(p=>inHouse(o,p)).map(p=>p.id);setMode('pick');pickEdit=o.id;mem.forEach(id=>pick.add(id));pickHint();render();return}const sw=e.target.closest('[data-sw]');if(sw){const o=get([...sel][0]);if(o){o[sw.dataset.swf]=sw.dataset.sw;commit();render();renderProps()}return}if(e.target.dataset.pa==='del'){delItems([...sel]);commit();render();renderProps()}});
+props.addEventListener('click',e=>{if(e.target.dataset.pa==='udy'){const o=get([...sel][0]);if(o){delete o.dy;commit();render();renderProps()}return}if(e.target.dataset.pa==='repick'){const o=get([...sel][0]);if(!o)return;const mem=o.members&&o.members.length?o.members:st.people.filter(p=>inHouse(o,p)).map(p=>p.id);setMode('pick');pickEdit=o.id;mem.forEach(id=>pick.add(id));pickHint();render();return}const sw=e.target.closest('[data-sw]');if(sw){const o=get([...sel][0]);if(o){o[sw.dataset.swf]=sw.dataset.sw;commit();render();renderProps()}return}if(e.target.dataset.pa==='del'){delItems([...sel]);commit();render();renderProps()}});
 document.addEventListener('keydown',e=>{
  if(e.target.matches('input,textarea,select'))return;const k=e.key.toLowerCase(),m=e.ctrlKey||e.metaKey;
  if(m&&k==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if(m&&k==='y'){e.preventDefault();redo()}
@@ -1571,6 +1578,28 @@ async function exportImg(type){
  const blob=await new Promise(r=>c.toBlob(r,mime,.92));saveFile(fname(type),blob,c.toDataURL(mime,.85));
 }
 $('#bJpg').onclick=()=>exportImg('jpg');$('#bPng').onclick=()=>exportImg('png');
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}})();
+function makeZip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+ files.forEach(([name,data])=>{const nb=enc.encode(name),d=typeof data==='string'?enc.encode(data):data,crc=CRC(d);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint32(14,crc,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nb.length,true);
+  parts.push(new Uint8Array(h.buffer),nb,d);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+  cen.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+d.length});
+ const cs=cen.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})}
+$('#bDocx').onclick=async()=>{
+ const c=await toCanvas();if(!c)return;const png=new Uint8Array(await (await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer());
+ const land=c.width>c.height*1.05,pw=land?16838:11906,ph=land?11906:16838,m=720,maxW=(pw-2*m)*635,maxH=(ph-2*m-400)*635,r=Math.min(maxW/c.width,maxH/c.height),cx=Math.round(c.width*r),cy=Math.round(c.height*r);
+ const X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+ const doc=X+`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="1" name="家系圖"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="genogram.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:sectPr><w:pgSz w:w="${pw}" w:h="${ph}"${land?' w:orient="landscape"':''}/><w:pgMar w:top="${m}" w:right="${m}" w:bottom="${m}" w:left="${m}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+ const blob=makeZip([
+  ['[Content_Types].xml',X+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'],
+  ['_rels/.rels',X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
+  ['word/document.xml',doc],
+  ['word/_rels/document.xml.rels',X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>'],
+  ['word/media/image1.png',png]]);
+ saveFile(fname('docx'),blob,c.toDataURL('image/jpeg',.85));
+};
 $('#bPdf').onclick=async()=>{
  if(!window.jspdf){toast('PDF 元件載入失敗，請改用 JPG');return}
  const c=await toCanvas();if(!c)return;const{jsPDF}=window.jspdf,land=c.width>c.height*1.05;
@@ -1610,7 +1639,7 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
   {t:'建立家庭關係',pic:SV(mp('M',110,62,{c:1})+`<rect x="91" y="43" width="38" height="38" rx="4" fill="none" stroke="#0d7680" stroke-width="1.4" stroke-dasharray="4 3"/>`+`<polygon points="110,24 116,35 104,35" fill="#0d7680" transform="rotate(0 110 30)"/>`+`<polygon points="142,56 148,67 136,67" fill="#0d7680" transform="rotate(90 142 62)"/>`+`<polygon points="78,56 84,67 72,67" fill="#0d7680" transform="rotate(-90 78 62)"/>`+`<polygon points="110,90 116,101 104,101" fill="#0d7680" transform="rotate(180 110 96)"/>`+`<circle cx="138" cy="34" r="8" fill="#d0342c"/>`+T(138,38.5,'×',13,'#fff')+`<rect x="160" y="14" width="180" height="98" rx="10" fill="#fff" stroke="#cfcdc6"/>`+T(172,32,'另一半',11,'#6a6a6e','start')+tagBtn(170,38,'結婚（女）')+tagBtn(256,38,'同居（女）')+T(172,80,'兄弟姊妹',11,'#6a6a6e','start')+tagBtn(170,84,'加弟弟')+tagBtn(232,84,'加妹妹')),
    b:['<b>點一下人物</b>，旁邊會出現<b>小三角形</b>，會有選項。','▲ 加父母　◀ 哥哥姊姊、另一半　▶ 弟弟妹妹、另一半　▼ 加子女','人物右上角的<b>紅色叉叉</b>可以刪除這個人。']},
   {t:'加子女、改婚姻關係',pic:SV(mp('M',150,30)+mp('F',290,30)+`<path d="M150 43V60H290V43" fill="none" stroke="#0d7680" stroke-width="5" opacity=".3"/>`+L('M150 43V60H290V43')+L('M220 60V82M180 82H260')+L('M180 82V96M260 82V96')+mp('M',180,109)+mp('F',260,109)+T(360,64,'點這條線',13,'#0d7680','start')),
-   b:['<b>點夫妻之間的線</b>：加子女（含雙胞胎、三胞胎），或改成結婚、同居、分居（一撇）、離婚（兩撇）、分手（同居線打叉）。','另一方不清楚時，選「<b>生男／生女（父或母不詳）</b>」，不詳的一方畫成三角形。','<b>收養、寄養</b>：點孩子，在右邊「和父母的關係」修改。']},
+   b:['<b>點夫妻之間的線</b>：加子女（含雙胞胎、三胞胎），或改成結婚、同居、分居（一撇）、離婚（兩撇）、分手（同居線打叉）。','另一方不清楚時，選「<b>生男／生女（父或母不詳）</b>」，不詳的一方畫成三角形。','<b>收養、寄養</b>：點孩子，在右邊「和父母的關係」修改。','婚姻線可以<b>上下拖曳</b>調整高度，多段婚姻重疊時比較清楚。']},
   {t:'畫同住框',pic:SV(`<ellipse cx="200" cy="74" rx="120" ry="46" fill="none" stroke="#1d1d1f" stroke-width="1.6"/>`+T(335,30,'同住',15,'#333','start')+mp('M',150,56)+mp('F',250,56)+L('M150 69V80H250V69')+mp('M',200,100,{c:1})+L('M200 80V87')),
    b:['按「<b>同住框</b>」，點選同住的人，再按「<b>確認</b>」。','移動人物時框會自動調整，拖動框時框內的人會一起移動。','點框可以改文字、顏色，也能改成虛線。']},
   {t:'關係線',pic:SV(mp('M',70,40)+mp('F',250,40)+RL('conflict',[[90,40],[230,40]])+T(160,24,'家內：衝突',12,'#555')+mp('M',70,100,{c:1})+`<ellipse cx="340" cy="100" rx="46" ry="20" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(340,105,'學校',13,'#1d1d1f')+RL('eco_strong',[[90,100],[292,100]],'both')+T(190,86,'外部：強烈關係',12,'#555')),
@@ -1618,7 +1647,7 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
   {t:'移動與排版',pic:SV(mp('M',130,35)+mp('F',270,35)+L('M130 48V62H270V48')+L('M200 62V78')+mp('F',200,92)+T(330,96,'↔ 左右拖',13,'#0d7680','start')+T(330,40,'↕ 整輩一起',13,'#0d7680','start')),
    b:['左右拖人物時，<b>配偶和孩子會一起移動</b>；上下拖時，同一輩整排一起移動。','放開後會自動排開重疊的人。','想自己擺位置時，打開上方「<b>自由移動</b>」：拖誰只動誰，可以任意擺放（可能出現折線）；再按一次「自由移動」就回到自動排版，整張圖會重新排整齊。','拖空白處可以移動畫布，用滾輪或兩指縮放，按「置中」看全圖，做錯了按「復原」。']},
   {t:'匯出與存檔',pic:SV(`<rect x="80" y="18" width="70" height="94" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(115,72,'PDF',16,'#c62828')+`<rect x="185" y="18" width="70" height="94" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(220,72,'JPG',16,'#1565c0')+`<rect x="290" y="18" width="70" height="94" rx="6" fill="#fff" stroke="#1d1d1f" stroke-width="1.6"/>`+T(325,72,'存檔',15,'#2e7d32')),
-   b:['填好標題、日期後，可以匯出 <b>PDF、JPG、PNG</b>，也可以附上圖例。','按「<b>存成檔案</b>」，之後可以用「開啟檔案」繼續編輯。']},
+   b:['填好標題、日期後，可以匯出 <b>PDF、JPG、PNG、Word</b>，也可以附上圖例。','按「<b>存成檔案</b>」，之後可以用「開啟檔案」繼續編輯。']},
   {t:'有問題歡迎回饋',pic:SV(tagBtn(120,52,'新手教學',1)+tagBtn(205,52,'問題回饋')+tagBtn(290,52,'更新紀錄')),
    b:['有問題或想要的功能，按右上角「<b>問題回饋</b>」。','準備好了，按「<b>開始使用</b>」！']}
  ];
@@ -1646,9 +1675,10 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
  send.addEventListener('click',e=>{if(!ta.value.trim()){e.preventDefault();return}done.hidden=false;setTimeout(()=>{ta.value='';upd()},400)});
 }
 /* ---------- changelog ---------- */
-const VERSION='V5.9';
+const VERSION='V6.0';
 const getSeen=()=>{let s=null;try{s=localStorage.getItem('genogram-seen-version')}catch(e){}return({V1:'V5.1',V2:'V5.2'})[s]||s};
 const CHANGELOG=[
+ {v:'V6.0',d:'2026/12/23',items:[['新增','可以匯出 Word 檔（.docx），家系圖會放在 A4 頁面上，可再插入報告中'],['新增','文字註記可以加外框線（無框線、實線、虛線），也能選擇靠左、置中、靠右'],['新增','婚姻連線可以上下拖曳調整高度，多段婚姻重疊時比較好閱讀']]},
  {v:'V5.9',d:'2026/12/14',items:[['新增','家內關係線新增「關係疏離」（虛線）'],['新增','關係線（家內、外部系統）可以改顏色：點線後在右邊「線的顏色」選'],['新增','同住框可以改成虛線：點框後在右邊勾選「虛線」']]},
  {v:'V5.8',d:'2026/12/10',items:[['新增','慢性病符號（左上塗黑），可和身障（右半）、藥酒癮（下半）同時勾選'],['調整','個案同時勾選身障、藥酒癮、慢性病而整個塗黑時，灰底會往外擴，仍看得出是個案'],['新增','夫妻關係新增「分居」（一撇）和「分手」（同居線打叉）'],['修正','自由移動時拖曳看得到移動過程'],['修正','兄弟姊妹再婚（第二次結婚）時，手足次序會跑掉的問題；現在任何新增動作都會維持手足次序，只會把旁邊的人往外推'],['調整','手機上按同住框、關係線時，提示列移到畫布下方並縮小；若會擋到人物，畫面會自動縮放讓整個家都露出來']]},
  {v:'V5.7',d:'2026/12/10',items:[['新增','畫布上方新增「自由移動」開關：打開後拖誰只動誰，可以上下左右任意擺放，不會帶動配偶、子女或同輩（可能出現折線）'],['新增','再按一次「自由移動」即關閉，整張圖會依自動規則重新排整齊']]},
